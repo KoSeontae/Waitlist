@@ -29,14 +29,14 @@ public class SlotOperationService {
 
 	@Transactional
 	public SlotResponse block(Long slotId, Long operatorId) {
-		Slot slot = findOwned(slotId, operatorId);
+		Slot slot = lockOwned(slotId, operatorId);
 		slot.block();
 		return slotService.toResponse(slot);
 	}
 
 	@Transactional
 	public SlotResponse unblock(Long slotId, Long operatorId) {
-		Slot slot = findOwned(slotId, operatorId);
+		Slot slot = lockOwned(slotId, operatorId);
 		slot.unblock();
 		successionService.fillVacancies(slot);
 		return slotService.toResponse(slot);
@@ -44,7 +44,7 @@ public class SlotOperationService {
 
 	@Transactional
 	public SlotResponse update(Long slotId, Long operatorId, SlotUpdateRequest request) {
-		Slot slot = findOwned(slotId, operatorId);
+		Slot slot = lockOwned(slotId, operatorId);
 
 		int capacity = valueOr(request.capacity(), slot.getCapacity());
 		int acceptLimitMin = valueOr(request.acceptLimitMin(), slot.getAcceptLimitMin());
@@ -85,8 +85,8 @@ public class SlotOperationService {
 				});
 	}
 
-	private Slot findOwned(Long slotId, Long operatorId) {
-		Slot slot = slotService.findSlot(slotId);
+	private Slot lockOwned(Long slotId, Long operatorId) {
+		Slot slot = slotService.lockSlot(slotId);
 		if (!slot.getOwner().getId().equals(operatorId)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN);
 		}

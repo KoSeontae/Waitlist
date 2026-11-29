@@ -32,7 +32,7 @@ public class SuccessionService {
 	private final Notifier notifier;
 	private final TransactionTemplate transactionTemplate;
 
-	/** 빈자리 수만큼 순번대로 기회를 제공한다. 호출자의 트랜잭션 안에서 실행해야 한다. */
+	/** 빈자리 수만큼 순번대로 기회를 제공한다. 호출자의 트랜잭션 안에서, 회차를 잠근 상태로 실행해야 한다. */
 	public int fillVacancies(Slot slot) {
 		Instant now = dbTime.now();
 		int occupied = occupancy.occupied(slot.getId());
@@ -77,7 +77,7 @@ public class SuccessionService {
 	}
 
 	private void processDue(Long slotId) {
-		Slot slot = slotService.findSlot(slotId);
+		Slot slot = slotService.lockSlot(slotId);
 		Instant now = dbTime.now();
 
 		waitlistEntryRepository
