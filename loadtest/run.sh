@@ -7,7 +7,7 @@
 #   perf   : (reserve) 정원이 넉넉해 모든 요청이 성공. 처리 성능 측정용 (기본값)
 #   limit  : (reserve) 정원이 작아 대부분 거절. 정원 초과 확인용
 #
-# 환경 변수: ITERATIONS(측정 요청 수), BUILD=0(jar 빌드 생략), POOL(커넥션 풀 크기)
+# 환경 변수: ITERATIONS(측정 요청 수), BUILD=0(jar 빌드 생략), JAR(실행할 jar), POOL(커넥션 풀 크기)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -75,10 +75,16 @@ if [ "$(docker exec "$DB_CONTAINER" psql -U slot -d waitlist -Atc "SELECT 1 FROM
   docker exec "$DB_CONTAINER" createdb -U slot "$DB_NAME"
 fi
 
+# 이전 실행의 데이터에 만료된 기회가 남아 있으면 앱의 주기 작업이 시드(TRUNCATE)와 겹쳐 교착이 날 수 있어,
+# 앱을 띄우기 전에 비운다. DB를 처음 만든 경우에는 테이블이 아직 없다.
+if [ "$(psql_load -Atc "SELECT to_regclass('waitlist_entry') IS NOT NULL" </dev/null)" = t ]; then
+  psql_load -c 'TRUNCATE notification, reservation, waitlist_entry, slot, users CASCADE' </dev/null
+fi
+
 if [ "${BUILD:-1}" = 1 ]; then
   ./gradlew bootJar -q
 fi
-JAR=$(ls build/libs/*.jar | grep -v -- '-plain' | head -1)
+JAR=${JAR:-$(ls build/libs/*.jar | grep -v -- '-plain' | head -1)}
 
 DB_URL=jdbc:postgresql://localhost:5433/$DB_NAME \
   SERVER_PORT=$PORT \

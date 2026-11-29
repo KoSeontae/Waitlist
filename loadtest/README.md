@@ -23,10 +23,17 @@ loadtest/explore.sh reserve hot
 loadtest/baseline.sh
 ```
 
+변경 전후는 두 커밋을 번갈아 실행해 비교한다. 따로 잰 값은 시간대에 따라 달라지므로 비교에는 이 방법을 쓴다. 약 1시간 20분 걸리고, 결과는 `build/loadtest/compare.md`에 쌓인다.
+
+```bash
+loadtest/compare.sh <전 커밋> <후 커밋>
+```
+
 측정 결과:
 
 - [기준선 (2026-11-27)](results/2026-11-27-baseline.md)
 - [아웃박스 적용 후 취소 (2026-11-27)](results/2026-11-27-outbox.md)
+- [비관적 락 적용 전후 (2026-11-29)](results/2026-11-29-pessimistic-lock.md)
 - [예약 신청 탐색 (2026-11-27)](results/2026-11-27-reserve-exploration.md)
 
 `run.sh`는 1회 실행마다 jar 빌드, 앱 기동(18080 포트, 힙 1GB), 시드, 워밍업, 측정, 불변식 확인, 앱 종료를 수행한다. 결과는 `build/loadtest/results.md`에 한 줄씩 쌓이고, 앱 로그는 `build/loadtest/app.log`에 남는다(실행마다 덮어씀).
@@ -43,6 +50,7 @@ loadtest/baseline.sh
 | `ITERATIONS` | reserve perf 5000, limit 3000, cancel 1000 | 측정 요청 수 |
 | `POOL` | 10 | DB 커넥션 풀 크기 |
 | `BUILD` | 1 | `0`이면 jar 빌드 생략 |
+| `JAR` | `build/libs`의 jar | 실행할 jar 지정 |
 
 ## 조건
 
