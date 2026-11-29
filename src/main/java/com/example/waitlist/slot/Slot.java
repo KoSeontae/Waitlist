@@ -14,6 +14,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -61,6 +62,10 @@ public class Slot {
 
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
+
+	@Version
+	@Column(nullable = false)
+	private long version;
 
 	public static Slot create(User owner, String title, Instant startAt, int capacity, int acceptLimitMin,
 			int waitlistLimit, int cancelBeforeMin, int offerStopBeforeMin, Instant now) {

@@ -71,12 +71,13 @@ public class SlotService {
 	}
 
 	/**
-	 * 회차 행을 잠그고 조회한다. 같은 회차의 좌석·대기·설정을 바꾸는 트랜잭션은 모두 이 잠금을 먼저 얻으므로 한 번에
-	 * 하나씩 실행된다. 잠금 전에 읽은 값은 낡았을 수 있으므로, 판단에 쓰는 조회와 현재 시각은 잠금 뒤에 읽는다.
+	 * 회차의 좌석·대기·설정을 바꾸는 트랜잭션이 쓰는 조회(낙관적 락). 잠그지 않고 읽은 뒤, 커밋할 때 그 사이에 다른
+	 * 트랜잭션이 같은 회차를 바꿨으면 실패한다. 버전을 먼저 읽어야 이후에 읽은 값이 바뀐 것을 잡을 수 있으므로, 다른
+	 * 조회보다 먼저 호출한다. 호출하는 서비스 메서드에는 {@code @RetryOnConflict}를 붙인다.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Slot lockSlot(Long slotId) {
-		return slotRepository.findByIdForUpdate(slotId)
+	public Slot findSlotForChange(Long slotId) {
+		return slotRepository.findByIdForChange(slotId)
 				.orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
 	}
 

@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.waitlist.global.concurrency.RetryOnConflict;
 import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.error.ErrorCode;
 import com.example.waitlist.global.time.DbTime;
@@ -32,9 +33,10 @@ public class ReservationService {
 	private final UserRepository userRepository;
 	private final DbTime dbTime;
 
+	@RetryOnConflict
 	@Transactional
 	public ReservationResponse reserve(Long slotId, Long userId) {
-		Slot slot = slotService.lockSlot(slotId);
+		Slot slot = slotService.findSlotForChange(slotId);
 		Instant now = dbTime.now();
 
 		if (slot.isBlocked()) {
@@ -54,9 +56,10 @@ public class ReservationService {
 		return ReservationResponse.from(reservationRepository.save(reservation));
 	}
 
+	@RetryOnConflict
 	@Transactional
 	public void cancel(Long reservationId, Long userId) {
-		Reservation reservation = lockSlotAndFind(reservationId);
+		Reservation reservation = findForChange(reservationId);
 		if (!reservation.getUser().getId().equals(userId)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN);
 		}
@@ -72,9 +75,10 @@ public class ReservationService {
 		successionService.fillVacancies(reservation.getSlot());
 	}
 
+	@RetryOnConflict
 	@Transactional
 	public void cancelByOperator(Long reservationId, Long operatorId) {
-		Reservation reservation = lockSlotAndFind(reservationId);
+		Reservation reservation = findForChange(reservationId);
 		Slot slot = reservation.getSlot();
 		if (!slot.getOwner().getId().equals(operatorId)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN);
@@ -96,10 +100,10 @@ public class ReservationService {
 				.toList();
 	}
 
-	private Reservation lockSlotAndFind(Long reservationId) {
+	private Reservation findForChange(Long reservationId) {
 		Long slotId = reservationRepository.findSlotId(reservationId)
 				.orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
-		slotService.lockSlot(slotId);
+		slotService.findSlotForChange(slotId);
 		return reservationRepository.findById(reservationId)
 				.orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
 	}

@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.waitlist.global.concurrency.RetryOnConflict;
 import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.error.ErrorCode;
 import com.example.waitlist.global.time.DbTime;
@@ -35,9 +36,10 @@ public class WaitlistService {
 	private final UserRepository userRepository;
 	private final DbTime dbTime;
 
+	@RetryOnConflict
 	@Transactional
 	public WaitlistResponse apply(Long slotId, Long userId) {
-		Slot slot = slotService.lockSlot(slotId);
+		Slot slot = slotService.findSlotForChange(slotId);
 		Instant now = dbTime.now();
 
 		if (slot.isBlocked()) {
@@ -62,9 +64,10 @@ public class WaitlistService {
 		return WaitlistResponse.from(entry, position(entry));
 	}
 
+	@RetryOnConflict
 	@Transactional
 	public void cancel(Long entryId, Long userId) {
-		WaitlistEntry entry = lockSlotAndFindOwned(entryId, userId);
+		WaitlistEntry entry = findOwnedForChange(entryId, userId);
 		if (entry.getStatus() == WaitlistStatus.CANCELED) {
 			return;
 		}
@@ -74,9 +77,10 @@ public class WaitlistService {
 		entry.resolve(WaitlistStatus.CANCELED, dbTime.now());
 	}
 
+	@RetryOnConflict
 	@Transactional
 	public ReservationResponse accept(Long entryId, Long userId) {
-		WaitlistEntry entry = lockSlotAndFindOwned(entryId, userId);
+		WaitlistEntry entry = findOwnedForChange(entryId, userId);
 		switch (entry.getStatus()) {
 			case ACCEPTED -> {
 				return reservationRepository.findByWaitlistEntryId(entryId).map(ReservationResponse::from)
@@ -99,9 +103,10 @@ public class WaitlistService {
 		return ReservationResponse.from(reservation);
 	}
 
+	@RetryOnConflict
 	@Transactional
 	public void decline(Long entryId, Long userId) {
-		WaitlistEntry entry = lockSlotAndFindOwned(entryId, userId);
+		WaitlistEntry entry = findOwnedForChange(entryId, userId);
 		if (entry.getStatus() == WaitlistStatus.CANCELED) {
 			return;
 		}
@@ -119,10 +124,10 @@ public class WaitlistService {
 				.toList();
 	}
 
-	private WaitlistEntry lockSlotAndFindOwned(Long entryId, Long userId) {
+	private WaitlistEntry findOwnedForChange(Long entryId, Long userId) {
 		Long slotId = waitlistEntryRepository.findSlotId(entryId)
 				.orElseThrow(() -> new BusinessException(ErrorCode.WAITLIST_NOT_FOUND));
-		slotService.lockSlot(slotId);
+		slotService.findSlotForChange(slotId);
 		WaitlistEntry entry = waitlistEntryRepository.findById(entryId)
 				.orElseThrow(() -> new BusinessException(ErrorCode.WAITLIST_NOT_FOUND));
 		if (!entry.getUser().getId().equals(userId)) {

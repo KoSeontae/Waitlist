@@ -18,8 +18,9 @@ public interface SlotRepository extends JpaRepository<Slot, Long> {
 
 	List<Slot> findByOwnerIdOrderByStartAtDesc(Long ownerId);
 
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	/** 커밋할 때 버전을 확인하고 올린다. 회차 행의 값을 바꾸지 않은 트랜잭션도 마찬가지다. */
+	@Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
 	@Query("select s from Slot s where s.id = :id")
-	Optional<Slot> findByIdForUpdate(@Param("id") Long id);
+	Optional<Slot> findByIdForChange(@Param("id") Long id);
 
 }
