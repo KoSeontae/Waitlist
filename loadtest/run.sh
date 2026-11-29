@@ -62,6 +62,10 @@ export JAVA_HOME=${JAVA21_HOME:-$(/usr/libexec/java_home -v 21)}
 
 psql_load() { docker exec -i "$DB_CONTAINER" psql -U slot -d "$DB_NAME" -v ON_ERROR_STOP=1 -q "$@"; }
 db_cpu_usec() { docker exec "$DB_CONTAINER" awk '/^usage_usec/ {print $2}' /sys/fs/cgroup/cpu.stat; }
+# DB의 누적 롤백 수와 교착 수. 롤백에는 409 거절도 포함되므로, 모든 요청이 성공하는 조건에서는 충돌로 인한 재시도 수에 해당한다.
+db_stats() {
+  psql_load -At -F' ' -c "SELECT xact_rollback, deadlocks FROM pg_stat_database WHERE datname = current_database()" </dev/null
+}
 app_cpu_sec() { ps -o cputime= -p "$APP_PID" | awk -F: '{ s = 0; for (i = 1; i <= NF; i++) s = s * 60 + $i; print s }'; }
 
 if lsof -nP -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
@@ -91,7 +95,7 @@ DB_URL=jdbc:postgresql://localhost:5433/$DB_NAME \
   SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${POOL:-10} \
   "$JAVA_HOME/bin/java" -Xms1g -Xmx1g -jar "$JAR" >"$OUT/app.log" 2>&1 &
 APP_PID=$!
-trap 'kill $APP_PID 2>/dev/null; wait $APP_PID 2>/dev/null || true' EXIT
+trap 'kill $APP_PID 2>/dev/null || true; wait $APP_PID 2>/dev/null || true' EXIT
 
 for _ in $(seq 1 90); do
   kill -0 $APP_PID 2>/dev/null || { echo "앱이 시작 중에 종료됐습니다. $OUT/app.log를 확인하세요" >&2; exit 1; }
@@ -105,10 +109,11 @@ psql_load -v m_slots=$SLOTS -v m_capacity=$CAPACITY -v r_per=$R_PER -v w_per=$W_
 
 k6 run --quiet -e VUS=$WARM_VUS -e ITERATIONS=$WARM_ITERATIONS "${WARM_ENV[@]}" \
   "loadtest/$SCENARIO.js" >"$OUT/warmup.log" 2>&1
-sleep 3
+sleep 11 # 유휴 커넥션의 DB 통계는 최대 10초 뒤에 반영된다
 
 ERRORS_BEFORE=$(grep -c 'Connection is not available' "$OUT/app.log" || true)
 rm -f "$OUT/summary.txt"
+read -r ROLLBACK_START DEADLOCK_START < <(db_stats)
 APP_CPU_START=$(app_cpu_sec)
 DB_CPU_START=$(db_cpu_usec)
 
@@ -129,11 +134,18 @@ CHECK=$(psql_load -At -F'|' -v m_slots=$SLOTS <loadtest/check.sql)
 SUMMARY=$(cat "$OUT/summary.txt")
 POOL_TIMEOUTS=$(( $(grep -c 'Connection is not available' "$OUT/app.log" || true) - ERRORS_BEFORE ))
 
+# 앱을 종료하면 커넥션이 닫히면서 DB 통계가 모두 반영된다.
+kill "$APP_PID" 2>/dev/null || true
+wait "$APP_PID" 2>/dev/null || true
+sleep 1
+read -r ROLLBACK_END DEADLOCK_END < <(db_stats)
+DB_STATS="$((ROLLBACK_END - ROLLBACK_START)) | $((DEADLOCK_END - DEADLOCK_START))"
+
 RESULTS=$OUT/results.md
 if [ ! -f "$RESULTS" ]; then
-  echo '| 시각 | 시나리오 | 분포 | 프로필 | 풀 | VU | 요청 | 완료 | 처리량(req/s) | p50(ms) | p95(ms) | p99(ms) | max(ms) | 성공 | 409 | 오류 | 정원 초과 | 미발급 빈자리 | 알림 누락 | 중복 | 풀 타임아웃 로그 | CPU 코어 app / db / k6 |' >"$RESULTS"
-  echo '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|' >>"$RESULTS"
+  echo '| 시각 | 시나리오 | 분포 | 프로필 | 풀 | VU | 요청 | 완료 | 처리량(req/s) | p50(ms) | p95(ms) | p99(ms) | max(ms) | 성공 | 409 | 오류 | 정원 초과 | 미발급 빈자리 | 알림 누락 | 중복 | 풀 타임아웃 로그 | CPU 코어 app / db / k6 | DB 롤백 | DB 교착 |' >"$RESULTS"
+  echo '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|' >>"$RESULTS"
 fi
-ROW="| $(date '+%m-%d %H:%M') | $SCENARIO | $DIST | $PROFILE | ${POOL:-10} | $VUS | $ITERATIONS | ${SUMMARY//|/ | } | ${CHECK//|/ | } | $POOL_TIMEOUTS | $CPU |"
+ROW="| $(date '+%m-%d %H:%M') | $SCENARIO | $DIST | $PROFILE | ${POOL:-10} | $VUS | $ITERATIONS | ${SUMMARY//|/ | } | ${CHECK//|/ | } | $POOL_TIMEOUTS | $CPU | $DB_STATS |"
 echo "$ROW" >>"$RESULTS"
 echo "$ROW"
