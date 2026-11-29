@@ -54,25 +54,19 @@ public class Notification {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
-	public static Notification create(NotificationEvent event, Instant now) {
+	/** 앱 내 알림은 저장되는 것으로 전달이 끝난다. 문자는 발송될 때까지 PENDING이다. */
+	public static Notification create(Long userId, NotificationType type, Long slotId, Long waitlistEntryId,
+			Instant now) {
 		Notification notification = new Notification();
-		notification.userId = event.userId();
-		notification.type = event.type();
-		notification.slotId = event.slotId();
-		notification.waitlistEntryId = event.waitlistEntryId();
-		notification.channel = event.type().getChannel();
-		notification.status = NotificationStatus.PENDING;
+		notification.userId = userId;
+		notification.type = type;
+		notification.slotId = slotId;
+		notification.waitlistEntryId = waitlistEntryId;
+		notification.channel = type.getChannel();
+		notification.status = notification.channel == NotificationChannel.IN_APP ? NotificationStatus.SENT
+				: NotificationStatus.PENDING;
 		notification.createdAt = now;
 		return notification;
-	}
-
-	public void markSent() {
-		this.status = NotificationStatus.SENT;
-	}
-
-	public void recordDelivery(SmsDelivery.Result result) {
-		this.status = result.success() ? NotificationStatus.SENT : NotificationStatus.FAILED;
-		this.retryCount = result.retryCount();
 	}
 
 	public void markRead(Instant now) {
