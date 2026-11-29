@@ -3,6 +3,7 @@ package com.example.waitlist.waitlist;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -24,6 +25,10 @@ public interface WaitlistEntryRepository extends JpaRepository<WaitlistEntry, Lo
 	boolean existsBySlotIdAndUserIdAndStatusIn(Long slotId, Long userId, Collection<WaitlistStatus> statuses);
 
 	List<WaitlistEntry> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
+
+	/** 엔티티를 읽지 않고 회차 id만 조회한다. 회차를 잠그기 전에 쓴다. */
+	@Query("select w.slot.id from WaitlistEntry w where w.id = :id")
+	Optional<Long> findSlotId(@Param("id") Long id);
 
 	List<WaitlistEntry> findBySlotIdAndStatusOrderByCreatedAtAscIdAsc(Long slotId, WaitlistStatus status,
 			Pageable pageable);

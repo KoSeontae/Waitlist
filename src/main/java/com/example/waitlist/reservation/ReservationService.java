@@ -34,7 +34,7 @@ public class ReservationService {
 
 	@Transactional
 	public ReservationResponse reserve(Long slotId, Long userId) {
-		Slot slot = slotService.findSlot(slotId);
+		Slot slot = slotService.lockSlot(slotId);
 		Instant now = dbTime.now();
 
 		if (slot.isBlocked()) {
@@ -56,8 +56,7 @@ public class ReservationService {
 
 	@Transactional
 	public void cancel(Long reservationId, Long userId) {
-		Reservation reservation = reservationRepository.findById(reservationId)
-				.orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
+		Reservation reservation = lockSlotAndFind(reservationId);
 		if (!reservation.getUser().getId().equals(userId)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN);
 		}
@@ -75,8 +74,7 @@ public class ReservationService {
 
 	@Transactional
 	public void cancelByOperator(Long reservationId, Long operatorId) {
-		Reservation reservation = reservationRepository.findById(reservationId)
-				.orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
+		Reservation reservation = lockSlotAndFind(reservationId);
 		Slot slot = reservation.getSlot();
 		if (!slot.getOwner().getId().equals(operatorId)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN);
@@ -96,6 +94,14 @@ public class ReservationService {
 		return reservationRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
 				.map(ReservationResponse::from)
 				.toList();
+	}
+
+	private Reservation lockSlotAndFind(Long reservationId) {
+		Long slotId = reservationRepository.findSlotId(reservationId)
+				.orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
+		slotService.lockSlot(slotId);
+		return reservationRepository.findById(reservationId)
+				.orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
 	}
 
 }

@@ -5,6 +5,8 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
@@ -18,5 +20,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	List<Reservation> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 
 	Optional<Reservation> findByWaitlistEntryId(Long waitlistEntryId);
+
+	/** 엔티티를 읽지 않고 회차 id만 조회한다. 회차를 잠그기 전에 쓴다. */
+	@Query("select r.slot.id from Reservation r where r.id = :id")
+	Optional<Long> findSlotId(@Param("id") Long id);
 
 }

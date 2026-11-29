@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.waitlist.global.error.BusinessException;
@@ -67,6 +68,16 @@ public class SlotService {
 
 	public Slot findSlot(Long slotId) {
 		return slotRepository.findById(slotId).orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
+	}
+
+	/**
+	 * 회차 행을 잠그고 조회한다. 같은 회차의 좌석·대기·설정을 바꾸는 트랜잭션은 모두 이 잠금을 먼저 얻으므로 한 번에
+	 * 하나씩 실행된다. 잠금 전에 읽은 값은 낡았을 수 있으므로, 판단에 쓰는 조회와 현재 시각은 잠금 뒤에 읽는다.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Slot lockSlot(Long slotId) {
+		return slotRepository.findByIdForUpdate(slotId)
+				.orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
 	}
 
 	SlotResponse toResponse(Slot slot) {
