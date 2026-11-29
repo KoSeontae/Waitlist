@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.example.waitlist.notification.SmsDispatcher;
 import com.example.waitlist.waitlist.SuccessionService;
 import com.jayway.jsonpath.JsonPath;
 
@@ -19,6 +20,9 @@ class NotificationApiTest extends ApiTestSupport {
 
 	@Autowired
 	SuccessionService successionService;
+
+	@Autowired
+	SmsDispatcher smsDispatcher;
 
 	String operator;
 	String alice;
@@ -140,6 +144,7 @@ class NotificationApiTest extends ApiTestSupport {
 
 		mockMvc.perform(delete("/operator/reservations/" + aliceReservation)
 				.header("Authorization", bearer(operator))).andExpect(status().isNoContent());
+		smsDispatcher.dispatchPending();
 
 		assertThat(jdbc.queryForObject("""
 				SELECT type || '/' || channel || '/' || status || '/' || retry_count
@@ -156,6 +161,7 @@ class NotificationApiTest extends ApiTestSupport {
 
 		mockMvc.perform(delete("/operator/reservations/" + aliceReservation)
 				.header("Authorization", bearer(operator))).andExpect(status().isNoContent());
+		smsDispatcher.dispatchPending();
 
 		assertThat(jdbc.queryForObject("SELECT status FROM notification WHERE slot_id = ?", String.class, slotId))
 				.isEqualTo("FAILED");
