@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    # 16.15 이하는 동시 갱신에서 내부 오류(new multixact has more than one updating member)가 날 수 있어 패치 버전을 고정한다
+    image: postgres:16.16-alpine
     container_name: waitlist-postgres
     environment:
       POSTGRES_DB: waitlist

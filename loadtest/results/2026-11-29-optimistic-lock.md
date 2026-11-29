@@ -73,6 +73,7 @@ STATEMENT:  update waitlist_entry set ... where id=$8
 - [재현 사례](https://github.com/ilia-muravev-dev/ledger/pull/50)에 따르면, 외래 키가 있는 행을 먼저 INSERT해 참조 대상에 공유 잠금을 건 뒤 그 행을 UPDATE하는 트랜잭션들이 겹치고, 일부가 롤백되는 중일 때 발생한다.
 - 승계는 알림을 INSERT한 뒤 커밋 시점에 대기 항목을 UPDATE하므로 같은 순서다. 낙관적 락은 롤백이 많아 조건이 만들어지기 쉬운 것으로 보인다(추정).
 - 이 예외는 재시도 대상이 아니어서 그대로 500이 됐다.
+- 측정 후 `docker-compose.yml`과 Testcontainers의 이미지를 `postgres:16.16-alpine`으로 고정했다. 오류가 드물어 수정 효과를 재현으로 확인하지는 않았다.
 
 ## 해석
 
