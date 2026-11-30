@@ -5,7 +5,6 @@ import java.util.List;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.waitlist.global.error.BusinessException;
@@ -68,20 +67,6 @@ public class SlotService {
 
 	public Slot findSlot(Long slotId) {
 		return slotRepository.findById(slotId).orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
-	}
-
-	public SlotSeats findSeats(Long slotId) {
-		return slotRepository.findSeats(slotId).orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
-	}
-
-	/**
-	 * 회차 행을 잠그고 읽는다. 처리 순서를 정해야 하는 작업(승계, 거절, 대기 취소, 운영자 변경, 만료 처리)이 다른
-	 * 조회보다 먼저 호출한다. 잠금 순서는 회차 다음 대기 항목이다.
-	 */
-	@Transactional(propagation = Propagation.MANDATORY)
-	public Slot lockSlot(Long slotId) {
-		return slotRepository.findByIdForUpdate(slotId)
-				.orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
 	}
 
 	SlotResponse toResponse(Slot slot) {

@@ -1,31 +1,46 @@
 #!/usr/bin/env bash
-# 두 커밋의 앱을 번갈아 실행해 비교한다. 조건마다 전후를 연달아 재서 시간대 편차가 양쪽에 고르게 들어가게 하고,
-# 회차마다 실행 순서를 뒤집는다. 3회 반복이면 54회, 약 1시간 이상 걸린다.
+# 여러 커밋의 앱을 번갈아 실행해 비교한다. 조건마다 커밋을 연달아 재서 시간대 편차가 고르게 들어가게 하고,
+# 회차마다 먼저 실행하는 커밋을 바꾼다.
 #
-# 사용법: loadtest/compare.sh <전 커밋> <후 커밋>
-# 환경 변수: REPEAT(기본 3), CANCEL_ITERATIONS(기본 1000), MIN_IDLE(시작에 필요한 유휴 CPU %, 기본 70)
-# 결과: build/loadtest/compare.md. 전원이 연결된 macOS를 전제로 한다.
+# 사용법: loadtest/compare.sh <커밋> <커밋> [<커밋>...]
+# 환경 변수: SUITE(standard 기본 | mixed), REPEAT(기본 3), CANCEL_ITERATIONS(기본 1000),
+#            MIN_IDLE(시작에 필요한 유휴 CPU %, 기본 70)
+#   standard : 예약·정원 초과·취소 9개 조건. 커밋 2개, 3회면 54회로 약 1시간 40분
+#   mixed    : 한 회차에 몰릴 때 다른 회차에 미치는 영향 3개 조건
+# 결과: build/loadtest/compare.md (mixed는 compare-mixed.md). 구분 열은 커밋이 2개면 전/후, 3개 이상이면 지정한 순서의 A, B, C.
+# 전원이 연결된 macOS를 전제로 한다.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
 
-BEFORE_REF=${1:?"비교 기준 커밋을 지정하세요"}
-AFTER_REF=${2:?"비교 대상 커밋을 지정하세요"}
+[ $# -ge 2 ] || { echo "비교할 커밋을 2개 이상 지정하세요" >&2; exit 2; }
+SUITE=${SUITE:-standard}
 REPEAT=${REPEAT:-3}
 CANCEL_ITERATIONS=${CANCEL_ITERATIONS:-1000}
 MIN_IDLE=${MIN_IDLE:-70}
 WORK=build/compare.noindex # 이름이 .noindex로 끝나는 폴더는 Spotlight가 색인하지 않는다
-OUT=build/loadtest/compare.md
-RESULTS=build/loadtest/results.md
 export JAVA_HOME=${JAVA21_HOME:-$(/usr/libexec/java_home -v 21)}
 
 # 조건: 시나리오 분포 프로필 동시사용자
-CONDITIONS=(
-  "reserve spread perf 10" "reserve spread perf 100"
-  "reserve hot perf 10" "reserve hot perf 100"
-  "reserve spread limit 100" "reserve hot limit 100"
-  "cancel hot perf 5" "cancel hot perf 10" "cancel hot perf 20"
-)
+case "$SUITE" in
+  standard)
+    OUT=build/loadtest/compare.md
+    RESULTS=build/loadtest/results.md
+    CONDITIONS=(
+      "reserve spread perf 10" "reserve spread perf 100"
+      "reserve hot perf 10" "reserve hot perf 100"
+      "reserve spread limit 100" "reserve hot limit 100"
+      "cancel hot perf 5" "cancel hot perf 10" "cancel hot perf 20"
+    )
+    ;;
+  mixed)
+    OUT=build/loadtest/compare-mixed.md
+    RESULTS=build/loadtest/results-mixed.md
+    # 몰림 없음(기준) / 몰린 회차의 요청이 모두 성공 / 좌석이 차서 대부분 거절
+    CONDITIONS=("mixed hot perf 0" "mixed hot perf 100" "mixed hot limit 100")
+    ;;
+  *) echo "SUITE는 standard 또는 mixed입니다: $SUITE" >&2; exit 2 ;;
+esac
 
 # 커밋의 jar를 만들고 짧은 커밋 해시를 출력한다.
 build_jar() {
@@ -53,9 +68,13 @@ wait_idle() {
   return 1
 }
 
-BEFORE=$(build_jar "$BEFORE_REF") || exit 1
-AFTER=$(build_jar "$AFTER_REF") || exit 1
-echo "전 $BEFORE / 후 $AFTER"
+SHAS=()
+for ref in "$@"; do
+  sha=$(build_jar "$ref") || exit 1
+  SHAS+=("$sha")
+done
+if [ ${#SHAS[@]} = 2 ]; then LABELS=(전 후); else LABELS=(A B C D E F); fi
+for i in "${!SHAS[@]}"; do echo "${LABELS[$i]} ${SHAS[$i]}"; done
 
 echo "CPU 안정 대기 ($(date '+%H:%M'))"
 wait_idle 3 150 || { echo "CPU가 안정되지 않아 측정하지 않고 중단 (유휴 ${IDLE}%)" >&2; exit 3; }
@@ -67,14 +86,14 @@ failed=0
 
 for rep in $(seq 1 "$REPEAT"); do
   echo "### 회차 $rep ($(date '+%H:%M'))"
-  if [ $((rep % 2)) = 1 ]; then order="before after"; else order="after before"; fi
   for condition in "${CONDITIONS[@]}"; do
     read -r scenario dist profile vus <<<"$condition"
     iterations=""
     [ "$scenario" = cancel ] && iterations=$CANCEL_ITERATIONS
-    for side in $order; do
+    for ((n = 0; n < ${#SHAS[@]}; n++)); do
       pmset -g batt | grep -q 'AC Power' || { echo "전원이 분리되어 중단" >&2; exit 4; }
-      if [ "$side" = before ]; then sha=$BEFORE label=전; else sha=$AFTER label=후; fi
+      i=$(((rep - 1 + n) % ${#SHAS[@]}))
+      sha=${SHAS[$i]} label=${LABELS[$i]}
       wait_idle 1 20 || true # 최대 2분 기다리고, 값은 결과에 남긴다
       if JAR=$WORK/$sha.jar BUILD=0 ITERATIONS=$iterations \
         loadtest/run.sh "$scenario" "$dist" "$vus" "$profile" >/dev/null; then
