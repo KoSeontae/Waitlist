@@ -18,5 +18,19 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    # 회차 락에만 쓴다. 잃어도 되는 데이터라 디스크에 저장하지 않는다
+    image: redis:7.2-alpine
+    container_name: waitlist-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      # 다른 프로젝트의 Redis(6379)와 겹치지 않도록 6380을 쓴다
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   postgres-data:

@@ -1,12 +1,10 @@
 package com.example.waitlist.reservation;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,20 +15,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
 	int countBySlotIdAndStatus(Long slotId, ReservationStatus status);
 
+	boolean existsBySlotIdAndUserIdAndStatus(Long slotId, Long userId, ReservationStatus status);
+
 	List<Reservation> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 
 	Optional<Reservation> findByWaitlistEntryId(Long waitlistEntryId);
 
-	/** 확정 상태일 때만 취소한다. 같은 예약을 동시에 취소해도 한 요청만 1을 받는다. */
-	@Modifying(flushAutomatically = true)
-	@Query("""
-			update Reservation r set r.status = com.example.waitlist.reservation.ReservationStatus.CANCELED,
-			  r.canceledBy = :by, r.canceledAt = :now
-			where r.id = :id and r.status = com.example.waitlist.reservation.ReservationStatus.CONFIRMED
-			""")
-	int cancelIfConfirmed(@Param("id") Long id, @Param("by") CanceledBy by, @Param("now") Instant now);
-
-	/** 엔티티를 읽지 않고 회차 id만 조회한다. 회차를 잠근 뒤에 엔티티를 읽기 위해 쓴다. */
+	/** 엔티티를 읽지 않고 회차 id만 조회한다. 회차를 잠그기 전에 쓴다. */
 	@Query("select r.slot.id from Reservation r where r.id = :id")
 	Optional<Long> findSlotId(@Param("id") Long id);
 

@@ -65,4 +65,10 @@ public class Reservation {
 		return reservation;
 	}
 
+	public void cancel(CanceledBy by, Instant now) {
+		this.status = ReservationStatus.CANCELED;
+		this.canceledBy = by;
+		this.canceledAt = now;
+	}
+
 }

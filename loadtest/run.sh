@@ -19,6 +19,7 @@ PROFILE=${4:-perf}
 
 DB_NAME=waitlist_load
 DB_CONTAINER=waitlist-postgres
+REDIS_CONTAINER=waitlist-redis
 PORT=18080
 OUT=build/loadtest
 export JWT_SECRET=${JWT_SECRET:-loadtest-only-secret-not-for-production-0123456789}
@@ -61,7 +62,7 @@ mkdir -p "$OUT"
 export JAVA_HOME=${JAVA21_HOME:-$(/usr/libexec/java_home -v 21)}
 
 psql_load() { docker exec -i "$DB_CONTAINER" psql -U slot -d "$DB_NAME" -v ON_ERROR_STOP=1 -q "$@"; }
-db_cpu_usec() { docker exec "$DB_CONTAINER" awk '/^usage_usec/ {print $2}' /sys/fs/cgroup/cpu.stat; }
+container_cpu_usec() { docker exec "$1" awk '/^usage_usec/ {print $2}' /sys/fs/cgroup/cpu.stat; }
 # DB의 누적 롤백 수와 교착 수. 롤백에는 409 거절도 포함되므로, 모든 요청이 성공하는 조건에서는 충돌로 인한 재시도 수에 해당한다.
 db_stats() {
   psql_load -At -F' ' -c "SELECT xact_rollback, deadlocks FROM pg_stat_database WHERE datname = current_database()" </dev/null
@@ -75,6 +76,7 @@ fi
 
 docker compose up -d >/dev/null 2>&1
 until docker exec "$DB_CONTAINER" pg_isready -U slot -d waitlist >/dev/null 2>&1; do sleep 1; done
+until docker exec "$REDIS_CONTAINER" redis-cli ping >/dev/null 2>&1; do sleep 1; done
 if [ "$(docker exec "$DB_CONTAINER" psql -U slot -d waitlist -Atc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'")" != 1 ]; then
   docker exec "$DB_CONTAINER" createdb -U slot "$DB_NAME"
 fi
@@ -115,20 +117,22 @@ ERRORS_BEFORE=$(grep -c 'Connection is not available' "$OUT/app.log" || true)
 rm -f "$OUT/summary.txt"
 read -r ROLLBACK_START DEADLOCK_START < <(db_stats)
 APP_CPU_START=$(app_cpu_sec)
-DB_CPU_START=$(db_cpu_usec)
+DB_CPU_START=$(container_cpu_usec "$DB_CONTAINER")
+REDIS_CPU_START=$(container_cpu_usec "$REDIS_CONTAINER")
 
 TIMEFORMAT='%R %U %S'
 { time k6 run --quiet -e VUS="$VUS" -e ITERATIONS="$ITERATIONS" -e SUMMARY="$OUT/summary.txt" "${MEASURE_ENV[@]}" \
     "loadtest/$SCENARIO.js" >"$OUT/k6.log" 2>&1; } 2>"$OUT/k6.time"
 
 APP_CPU_END=$(app_cpu_sec)
-DB_CPU_END=$(db_cpu_usec)
+DB_CPU_END=$(container_cpu_usec "$DB_CONTAINER")
+REDIS_CPU_END=$(container_cpu_usec "$REDIS_CONTAINER")
 sleep 3
 
 read -r WALL K6_USER K6_SYS <"$OUT/k6.time"
 CPU=$(awk -v w="$WALL" -v a0="$APP_CPU_START" -v a1="$APP_CPU_END" -v d0="$DB_CPU_START" -v d1="$DB_CPU_END" \
-  -v ku="$K6_USER" -v ks="$K6_SYS" \
-  'BEGIN { printf "%.2f / %.2f / %.2f", (a1 - a0) / w, (d1 - d0) / 1000000 / w, (ku + ks) / w }')
+  -v ku="$K6_USER" -v ks="$K6_SYS" -v r0="$REDIS_CPU_START" -v r1="$REDIS_CPU_END" \
+  'BEGIN { printf "%.2f / %.2f / %.2f / %.2f", (a1 - a0) / w, (d1 - d0) / 1000000 / w, (ku + ks) / w, (r1 - r0) / 1000000 / w }')
 
 CHECK=$(psql_load -At -F'|' -v m_slots=$SLOTS <loadtest/check.sql)
 SUMMARY=$(cat "$OUT/summary.txt")
@@ -143,7 +147,7 @@ DB_STATS="$((ROLLBACK_END - ROLLBACK_START)) | $((DEADLOCK_END - DEADLOCK_START)
 
 RESULTS=$OUT/results.md
 if [ ! -f "$RESULTS" ]; then
-  echo '| 시각 | 시나리오 | 분포 | 프로필 | 풀 | VU | 요청 | 완료 | 처리량(req/s) | p50(ms) | p95(ms) | p99(ms) | max(ms) | 성공 | 409 | 오류 | 정원 초과 | 미발급 빈자리 | 알림 누락 | 중복 | 수 불일치 | 풀 타임아웃 로그 | CPU 코어 app / db / k6 | DB 롤백 | DB 교착 |' >"$RESULTS"
+  echo '| 시각 | 시나리오 | 분포 | 프로필 | 풀 | VU | 요청 | 완료 | 처리량(req/s) | p50(ms) | p95(ms) | p99(ms) | max(ms) | 성공 | 409 | 오류 | 정원 초과 | 미발급 빈자리 | 알림 누락 | 중복 | 수 불일치 | 풀 타임아웃 로그 | CPU 코어 app / db / k6 / redis | DB 롤백 | DB 교착 |' >"$RESULTS"
   echo '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|' >>"$RESULTS"
 fi
 ROW="| $(date '+%m-%d %H:%M') | $SCENARIO | $DIST | $PROFILE | ${POOL:-10} | $VUS | $ITERATIONS | ${SUMMARY//|/ | } | ${CHECK//|/ | } | $POOL_TIMEOUTS | $CPU | $DB_STATS |"

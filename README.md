@@ -16,7 +16,7 @@
 
 ## 기술 스택
 
-Java 21, Spring Boot 4.1.1, Spring Security + JWT, Spring Data JPA, PostgreSQL 16, Flyway, Testcontainers
+Java 21, Spring Boot 4.1.1, Spring Security + JWT, Spring Data JPA, PostgreSQL 16, Redis 7.2(회차 분산락, Redisson), Flyway, Testcontainers
 
 ## 실행
 
@@ -37,10 +37,11 @@ docker compose up -d
 | `DB_URL` | `jdbc:postgresql://localhost:5433/waitlist` | DB 주소 |
 | `DB_USERNAME` / `DB_PASSWORD` | `slot` / `slot` | DB 계정 |
 | `JWT_SECRET` | 로컬 개발용 값 | 배포 시 반드시 변경 |
+| `REDIS_URL` | `redis://localhost:6380` | 회차 락에 쓰는 Redis 주소. 연결할 수 없으면 앱이 시작하지 않는다 |
 
 ## 테스트
 
-Docker가 필요하다(Testcontainers가 PostgreSQL 컨테이너를 띄운다).
+Docker가 필요하다(Testcontainers가 PostgreSQL과 Redis 컨테이너를 띄운다).
 
 ```bash
 ./gradlew test
@@ -58,7 +59,7 @@ Docker가 필요하다(Testcontainers가 PostgreSQL 컨테이너를 띄운다).
 
 ```
 com.example.waitlist
-├─ global        오류 처리, 보안(JWT), DB 시각, OpenAPI 설정
+├─ global        오류 처리, 보안(JWT), DB 시각, 회차 락, OpenAPI 설정
 ├─ user          회원가입, 로그인
 ├─ slot          회차 생성·조회, 운영자 중단·설정 변경·조회
 ├─ reservation   예약, 예약 취소 (사용자 / 운영자)

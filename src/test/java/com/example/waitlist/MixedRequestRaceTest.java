@@ -9,9 +9,9 @@ import java.util.concurrent.Callable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** 회차를 잠그지 않는 경로(수락)와, 서로 다른 테이블에 쓰는 요청(예약과 대기 신청)이 겹치는 경우를 확인한다. */
+/** 서로 다른 종류의 요청(수락과 거절, 예약과 대기 신청)이 겹치는 경우를 확인한다. */
 @Tag("concurrency")
-class ConditionalUpdateRaceTest extends ConcurrencyTestSupport {
+class MixedRequestRaceTest extends ConcurrencyTestSupport {
 
 	@Test
 	void 같은_기회의_수락과_거절이_겹치면_한_쪽만_처리된다() throws Exception {
@@ -26,7 +26,7 @@ class ConditionalUpdateRaceTest extends ConcurrencyTestSupport {
 			OfferedRow offer = insertOffered(slotId, bob.id(), 600);
 			insertWaiting(slotId, carol.id(), 1);
 
-			// 거절은 회차를 먼저 잠그느라 늦으므로, 수락을 조금 늦춰 두 순서가 모두 나오게 한다
+			// 수락을 조금 늦춰 두 순서가 모두 나오게 한다
 			long acceptAt = nanosFromNow(jitterNanos(20) / 1_000_000.0);
 			List<Response> responses = race(List.<Callable<Response>>of(() -> {
 				sleepUntil(acceptAt);
