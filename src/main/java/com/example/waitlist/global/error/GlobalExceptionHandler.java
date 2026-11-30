@@ -26,7 +26,7 @@ public class GlobalExceptionHandler {
 		return respond(ErrorCode.CONFLICT);
 	}
 
-	/** 재시도를 모두 쓰고도 다른 요청과 계속 충돌한 경우다. */
+	/** DB 교착이나 잠금 실패처럼 다른 요청과 충돌해 처리하지 못한 경우다. */
 	@ExceptionHandler(ConcurrencyFailureException.class)
 	ResponseEntity<ErrorResponse> handleConcurrencyFailure(ConcurrencyFailureException e) {
 		return respond(ErrorCode.SLOT_BUSY);

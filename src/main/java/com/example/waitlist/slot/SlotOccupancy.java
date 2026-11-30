@@ -1,7 +1,5 @@
 package com.example.waitlist.slot;
 
-import java.util.List;
-
 import org.springframework.stereotype.Component;
 
 import com.example.waitlist.reservation.ReservationRepository;
@@ -11,6 +9,7 @@ import com.example.waitlist.waitlist.WaitlistStatus;
 
 import lombok.RequiredArgsConstructor;
 
+/** 예약·대기 행을 세어 현황을 만든다. 정원 판단에는 회차 행에 저장된 수를 쓴다. */
 @Component
 @RequiredArgsConstructor
 public class SlotOccupancy {
@@ -28,9 +27,7 @@ public class SlotOccupancy {
 	}
 
 	public boolean hasActiveParticipation(Long slotId, Long userId) {
-		return reservationRepository.existsBySlotIdAndUserIdAndStatus(slotId, userId, ReservationStatus.CONFIRMED)
-				|| waitlistEntryRepository.existsBySlotIdAndUserIdAndStatusIn(slotId, userId,
-						List.of(WaitlistStatus.WAITING, WaitlistStatus.OFFERED));
+		return waitlistEntryRepository.existsActiveParticipation(slotId, userId);
 	}
 
 }
