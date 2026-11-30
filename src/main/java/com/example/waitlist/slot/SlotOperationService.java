@@ -5,6 +5,7 @@ import java.time.Instant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.waitlist.global.concurrency.RetryOnConflict;
 import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.error.ErrorCode;
 import com.example.waitlist.notification.NotificationType;
@@ -27,24 +28,27 @@ public class SlotOperationService {
 	private final WaitlistEntryRepository waitlistEntryRepository;
 	private final Notifier notifier;
 
+	@RetryOnConflict
 	@Transactional
 	public SlotResponse block(Long slotId, Long operatorId) {
-		Slot slot = lockOwned(slotId, operatorId);
+		Slot slot = findOwnedForChange(slotId, operatorId);
 		slot.block();
 		return slotService.toResponse(slot);
 	}
 
+	@RetryOnConflict
 	@Transactional
 	public SlotResponse unblock(Long slotId, Long operatorId) {
-		Slot slot = lockOwned(slotId, operatorId);
+		Slot slot = findOwnedForChange(slotId, operatorId);
 		slot.unblock();
 		successionService.fillVacancies(slot);
 		return slotService.toResponse(slot);
 	}
 
+	@RetryOnConflict
 	@Transactional
 	public SlotResponse update(Long slotId, Long operatorId, SlotUpdateRequest request) {
-		Slot slot = lockOwned(slotId, operatorId);
+		Slot slot = findOwnedForChange(slotId, operatorId);
 
 		int capacity = valueOr(request.capacity(), slot.getCapacity());
 		int acceptLimitMin = valueOr(request.acceptLimitMin(), slot.getAcceptLimitMin());
@@ -85,8 +89,8 @@ public class SlotOperationService {
 				});
 	}
 
-	private Slot lockOwned(Long slotId, Long operatorId) {
-		Slot slot = slotService.lockSlot(slotId);
+	private Slot findOwnedForChange(Long slotId, Long operatorId) {
+		Slot slot = slotService.findSlotForChange(slotId);
 		if (!slot.getOwner().getId().equals(operatorId)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN);
 		}

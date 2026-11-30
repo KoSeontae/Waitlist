@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,7 +33,7 @@ public class SuccessionService {
 	private final Notifier notifier;
 	private final TransactionTemplate transactionTemplate;
 
-	/** 빈자리 수만큼 순번대로 기회를 제공한다. 호출자의 트랜잭션 안에서, 회차를 잠근 상태로 실행해야 한다. */
+	/** 빈자리 수만큼 순번대로 기회를 제공한다. 호출자의 트랜잭션 안에서, 회차를 findSlotForChange로 조회한 상태로 실행해야 한다. */
 	public int fillVacancies(Slot slot) {
 		Instant now = dbTime.now();
 		int occupied = occupancy.occupied(slot.getId());
@@ -69,6 +70,9 @@ public class SuccessionService {
 				transactionTemplate.executeWithoutResult(status -> processDue(slotId));
 				processed++;
 			}
+			catch (ConcurrencyFailureException e) {
+				log.info("회차 {}가 동시에 변경되어 다음 주기에 다시 처리합니다", slotId);
+			}
 			catch (RuntimeException e) {
 				log.warn("회차 {} 만료 처리에 실패했습니다", slotId, e);
 			}
@@ -77,7 +81,7 @@ public class SuccessionService {
 	}
 
 	private void processDue(Long slotId) {
-		Slot slot = slotService.lockSlot(slotId);
+		Slot slot = slotService.findSlotForChange(slotId);
 		Instant now = dbTime.now();
 
 		waitlistEntryRepository

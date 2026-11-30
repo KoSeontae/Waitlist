@@ -34,6 +34,7 @@ loadtest/compare.sh <전 커밋> <후 커밋>
 - [기준선 (2026-11-27)](results/2026-11-27-baseline.md)
 - [아웃박스 적용 후 취소 (2026-11-27)](results/2026-11-27-outbox.md)
 - [비관적 락 적용 전후 (2026-11-29)](results/2026-11-29-pessimistic-lock.md)
+- [낙관적 락 적용 전후 (2026-11-29)](results/2026-11-29-optimistic-lock.md)
 - [예약 신청 탐색 (2026-11-27)](results/2026-11-27-reserve-exploration.md)
 
 `run.sh`는 1회 실행마다 jar 빌드, 앱 기동(18080 포트, 힙 1GB), 시드, 워밍업, 측정, 불변식 확인, 앱 종료를 수행한다. 결과는 `build/loadtest/results.md`에 한 줄씩 쌓이고, 앱 로그는 `build/loadtest/app.log`에 남는다(실행마다 덮어씀).
@@ -70,3 +71,5 @@ loadtest/compare.sh <전 커밋> <후 커밋>
 | 중복 | 같은 사용자가 같은 회차에 활성 상태를 둘 이상 가진 수. 0이어야 한다 |
 | 풀 타임아웃 로그 | 커넥션을 얻지 못했다는 로그 줄 수 |
 | CPU 코어 | 측정 중 평균 사용 코어 수 (앱 / DB 컨테이너 / k6) |
+| DB 롤백 | 측정 중 롤백된 트랜잭션 수. 409 거절과 충돌 재시도를 포함 |
+| DB 교착 | 측정 중 DB가 감지한 교착 수 |

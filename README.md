@@ -46,7 +46,7 @@ Docker가 필요하다(Testcontainers가 PostgreSQL 컨테이너를 띄운다).
 ./gradlew test
 ```
 
-동시성 시나리오 재현 테스트는 따로 실행한다. 결과는 `build/concurrency-report.md`에 기록된다. 회차 행 잠금(비관적 락)을 적용한 코드는 모든 시나리오를 통과해야 한다.
+동시성 시나리오 재현 테스트는 따로 실행한다. 결과는 `build/concurrency-report.md`에 기록된다. 동시성 제어를 적용한 코드는 모든 시나리오를 통과해야 한다.
 
 ```bash
 ./gradlew concurrencyTest

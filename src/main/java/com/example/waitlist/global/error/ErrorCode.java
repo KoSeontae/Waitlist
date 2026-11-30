@@ -25,7 +25,8 @@ public enum ErrorCode {
 	CANCEL_DEADLINE_PASSED(HttpStatus.CONFLICT, "취소 가능 시점이 지났습니다"),
 	INVALID_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다"),
 	OFFER_EXPIRED(HttpStatus.CONFLICT, "예약 기회가 만료되었습니다"),
-	CONFLICT(HttpStatus.CONFLICT, "요청이 현재 상태와 충돌합니다");
+	CONFLICT(HttpStatus.CONFLICT, "요청이 현재 상태와 충돌합니다"),
+	SLOT_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "요청이 몰려 처리하지 못했습니다. 잠시 후 다시 시도해 주세요");
 
 	private final HttpStatus status;
 	private final String message;
