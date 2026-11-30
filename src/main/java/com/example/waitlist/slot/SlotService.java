@@ -70,14 +70,17 @@ public class SlotService {
 		return slotRepository.findById(slotId).orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
 	}
 
+	public SlotSeats findSeats(Long slotId) {
+		return slotRepository.findSeats(slotId).orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
+	}
+
 	/**
-	 * 회차의 좌석·대기·설정을 바꾸는 트랜잭션이 쓰는 조회(낙관적 락). 잠그지 않고 읽은 뒤, 커밋할 때 그 사이에 다른
-	 * 트랜잭션이 같은 회차를 바꿨으면 실패한다. 버전을 먼저 읽어야 이후에 읽은 값이 바뀐 것을 잡을 수 있으므로, 다른
-	 * 조회보다 먼저 호출한다. 호출하는 서비스 메서드에는 {@code @RetryOnConflict}를 붙인다.
+	 * 회차 행을 잠그고 읽는다. 처리 순서를 정해야 하는 작업(승계, 거절, 대기 취소, 운영자 변경, 만료 처리)이 다른
+	 * 조회보다 먼저 호출한다. 잠금 순서는 회차 다음 대기 항목이다.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Slot findSlotForChange(Long slotId) {
-		return slotRepository.findByIdForChange(slotId)
+	public Slot lockSlot(Long slotId) {
+		return slotRepository.findByIdForUpdate(slotId)
 				.orElseThrow(() -> new BusinessException(ErrorCode.SLOT_NOT_FOUND));
 	}
 

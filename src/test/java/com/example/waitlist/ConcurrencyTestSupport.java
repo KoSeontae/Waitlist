@@ -83,13 +83,22 @@ abstract class ConcurrencyTestSupport extends ApiTestSupport {
 				""", Long.class, operatorId, capacity);
 	}
 
+	// 행을 직접 넣을 때는 회차에 저장된 수도 함께 올린다
+	private void addSlotCounts(long slotId, int occupied, int waiting) {
+		jdbc.update("""
+				UPDATE slot SET occupied_count = occupied_count + ?, waiting_count = waiting_count + ? WHERE id = ?
+				""", occupied, waiting, slotId);
+	}
+
 	long insertReservation(long slotId, long userId) {
+		addSlotCounts(slotId, 1, 0);
 		return jdbc.queryForObject(
 				"INSERT INTO reservation (slot_id, user_id, status) VALUES (?, ?, 'CONFIRMED') RETURNING id",
 				Long.class, slotId, userId);
 	}
 
 	long insertWaiting(long slotId, long userId, int order) {
+		addSlotCounts(slotId, 0, 1);
 		return jdbc.queryForObject("""
 				INSERT INTO waitlist_entry (slot_id, user_id, status, created_at)
 				VALUES (?, ?, 'WAITING', now() - make_interval(secs => ?)) RETURNING id
@@ -97,6 +106,7 @@ abstract class ConcurrencyTestSupport extends ApiTestSupport {
 	}
 
 	OfferedRow insertOffered(long slotId, long userId, double secondsFromNow) {
+		addSlotCounts(slotId, 1, 0);
 		Map<String, Object> row = jdbc.queryForMap("""
 				INSERT INTO waitlist_entry (slot_id, user_id, status, offered_at, expires_at)
 				VALUES (?, ?, 'OFFERED', clock_timestamp(), clock_timestamp() + make_interval(secs => ?))

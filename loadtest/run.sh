@@ -143,8 +143,8 @@ DB_STATS="$((ROLLBACK_END - ROLLBACK_START)) | $((DEADLOCK_END - DEADLOCK_START)
 
 RESULTS=$OUT/results.md
 if [ ! -f "$RESULTS" ]; then
-  echo '| 시각 | 시나리오 | 분포 | 프로필 | 풀 | VU | 요청 | 완료 | 처리량(req/s) | p50(ms) | p95(ms) | p99(ms) | max(ms) | 성공 | 409 | 오류 | 정원 초과 | 미발급 빈자리 | 알림 누락 | 중복 | 풀 타임아웃 로그 | CPU 코어 app / db / k6 | DB 롤백 | DB 교착 |' >"$RESULTS"
-  echo '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|' >>"$RESULTS"
+  echo '| 시각 | 시나리오 | 분포 | 프로필 | 풀 | VU | 요청 | 완료 | 처리량(req/s) | p50(ms) | p95(ms) | p99(ms) | max(ms) | 성공 | 409 | 오류 | 정원 초과 | 미발급 빈자리 | 알림 누락 | 중복 | 수 불일치 | 풀 타임아웃 로그 | CPU 코어 app / db / k6 | DB 롤백 | DB 교착 |' >"$RESULTS"
+  echo '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|' >>"$RESULTS"
 fi
 ROW="| $(date '+%m-%d %H:%M') | $SCENARIO | $DIST | $PROFILE | ${POOL:-10} | $VUS | $ITERATIONS | ${SUMMARY//|/ | } | ${CHECK//|/ | } | $POOL_TIMEOUTS | $CPU | $DB_STATS |"
 echo "$ROW" >>"$RESULTS"

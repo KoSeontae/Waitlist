@@ -78,6 +78,16 @@ INSERT INTO waitlist_entry (slot_id, user_id, status)
 SELECT :m_slots + 10 + f, ((f * 15 + 10 + k) % 15000) + 1, 'WAITING'
 FROM generate_series(1, 2000) AS f, generate_series(1, 5) AS k;
 
+-- 회차에 저장하는 점유·대기 수가 있는 스키마(V4 이후)면 실제 행 수에 맞춘다. 그 전의 앱은 이 값을 쓰지 않는다.
+SELECT EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_name = 'slot' AND column_name = 'occupied_count') AS has_counts \gset
+\if :has_counts
+UPDATE slot s
+SET occupied_count = (SELECT count(*) FROM reservation r WHERE r.slot_id = s.id AND r.status = 'CONFIRMED')
+                   + (SELECT count(*) FROM waitlist_entry w WHERE w.slot_id = s.id AND w.status = 'OFFERED'),
+    waiting_count  = (SELECT count(*) FROM waitlist_entry w WHERE w.slot_id = s.id AND w.status = 'WAITING');
+\endif
+
 COMMIT;
 
 ANALYZE;
