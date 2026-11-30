@@ -35,6 +35,7 @@ loadtest/compare.sh <전 커밋> <후 커밋>
 - [아웃박스 적용 후 취소 (2026-11-27)](results/2026-11-27-outbox.md)
 - [비관적 락 적용 전후 (2026-11-29)](results/2026-11-29-pessimistic-lock.md)
 - [낙관적 락 적용 전후 (2026-11-29)](results/2026-11-29-optimistic-lock.md)
+- [조건부 UPDATE 적용 전후 (2026-11-30)](results/2026-11-30-conditional-update.md)
 - [예약 신청 탐색 (2026-11-27)](results/2026-11-27-reserve-exploration.md)
 
 `run.sh`는 1회 실행마다 jar 빌드, 앱 기동(18080 포트, 힙 1GB), 시드, 워밍업, 측정, 불변식 확인, 앱 종료를 수행한다. 결과는 `build/loadtest/results.md`에 한 줄씩 쌓이고, 앱 로그는 `build/loadtest/app.log`에 남는다(실행마다 덮어씀).
