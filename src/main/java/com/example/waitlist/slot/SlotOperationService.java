@@ -4,9 +4,9 @@ import java.time.Instant;
 
 import org.springframework.stereotype.Service;
 
+import com.example.waitlist.global.concurrency.SlotGate;
 import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.error.ErrorCode;
-import com.example.waitlist.global.lock.SlotLock;
 import com.example.waitlist.notification.NotificationType;
 import com.example.waitlist.notification.Notifier;
 import com.example.waitlist.slot.SlotDtos.SlotResponse;
@@ -22,39 +22,38 @@ import lombok.RequiredArgsConstructor;
 public class SlotOperationService {
 
 	private final SlotService slotService;
-	private final SlotOccupancy occupancy;
 	private final SuccessionService successionService;
 	private final WaitlistEntryRepository waitlistEntryRepository;
 	private final Notifier notifier;
-	private final SlotLock slotLock;
+	private final SlotGate slotGate;
 
 	public SlotResponse block(Long slotId, Long operatorId) {
-		return slotLock.execute(slotId, () -> blockLocked(slotId, operatorId));
+		return slotGate.execute(slotId, () -> blockInTurn(slotId, operatorId));
 	}
 
-	private SlotResponse blockLocked(Long slotId, Long operatorId) {
-		Slot slot = findOwned(slotId, operatorId);
+	private SlotResponse blockInTurn(Long slotId, Long operatorId) {
+		Slot slot = lockOwnedSlot(slotId, operatorId);
 		slot.block();
 		return slotService.toResponse(slot);
 	}
 
 	public SlotResponse unblock(Long slotId, Long operatorId) {
-		return slotLock.execute(slotId, () -> unblockLocked(slotId, operatorId));
+		return slotGate.execute(slotId, () -> unblockInTurn(slotId, operatorId));
 	}
 
-	private SlotResponse unblockLocked(Long slotId, Long operatorId) {
-		Slot slot = findOwned(slotId, operatorId);
+	private SlotResponse unblockInTurn(Long slotId, Long operatorId) {
+		Slot slot = lockOwnedSlot(slotId, operatorId);
 		slot.unblock();
 		successionService.fillVacancies(slot);
 		return slotService.toResponse(slot);
 	}
 
 	public SlotResponse update(Long slotId, Long operatorId, SlotUpdateRequest request) {
-		return slotLock.execute(slotId, () -> updateLocked(slotId, operatorId, request));
+		return slotGate.execute(slotId, () -> updateInTurn(slotId, operatorId, request));
 	}
 
-	private SlotResponse updateLocked(Long slotId, Long operatorId, SlotUpdateRequest request) {
-		Slot slot = findOwned(slotId, operatorId);
+	private SlotResponse updateInTurn(Long slotId, Long operatorId, SlotUpdateRequest request) {
+		Slot slot = lockOwnedSlot(slotId, operatorId);
 
 		int capacity = valueOr(request.capacity(), slot.getCapacity());
 		int acceptLimitMin = valueOr(request.acceptLimitMin(), slot.getAcceptLimitMin());
@@ -70,7 +69,7 @@ public class SlotOperationService {
 		slot.updateSettings(capacity, acceptLimitMin, waitlistLimit, cancelBeforeMin, offerStopBeforeMin);
 
 		if (capacityChanged) {
-			if (occupancy.occupied(slotId) > capacity) {
+			if (slotService.findSeats(slotId).getOccupied() > capacity) {
 				slot.blockForOverCapacity();
 			}
 			else {
@@ -89,14 +88,16 @@ public class SlotOperationService {
 		waitlistEntryRepository.findBySlotIdAndStatus(slot.getId(), WaitlistStatus.OFFERED).stream()
 				.filter(entry -> entry.getExpiresAt().isAfter(offerStopAt))
 				.forEach(entry -> {
-					entry.shortenExpiry(offerStopAt);
-					notifier.notify(entry.getUser().getId(), NotificationType.OFFER_DEADLINE_CHANGED, slot.getId(),
-							entry.getId());
+					// 수락은 회차를 잠그지 않으므로, 엔티티를 저장하지 않고 아직 OFFERED일 때만 줄인다
+					if (waitlistEntryRepository.shortenExpiryIfOffered(entry.getId(), offerStopAt) == 1) {
+						notifier.notify(entry.getUser().getId(), NotificationType.OFFER_DEADLINE_CHANGED, slot.getId(),
+								entry.getId());
+					}
 				});
 	}
 
-	private Slot findOwned(Long slotId, Long operatorId) {
-		Slot slot = slotService.findSlot(slotId);
+	private Slot lockOwnedSlot(Long slotId, Long operatorId) {
+		Slot slot = slotService.lockSlot(slotId);
 		if (!slot.getOwner().getId().equals(operatorId)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN);
 		}

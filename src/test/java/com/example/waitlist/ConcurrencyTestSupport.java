@@ -22,13 +22,17 @@ import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.example.waitlist.global.security.JwtProvider;
 import com.example.waitlist.user.Role;
 import com.example.waitlist.waitlist.SuccessionService;
 
+// 앱의 회차별 동시 실행 제한을 사실상 끄고, DB의 조건부 UPDATE와 행 잠금만으로 위반이 없는지 확인한다.
+// 제한은 인스턴스마다 따로 적용되므로 정합성이 제한에 기대면 안 된다.
 @Tag("concurrency")
+@TestPropertySource(properties = "app.slot-gate.permits=1000")
 abstract class ConcurrencyTestSupport extends ApiTestSupport {
 
 	private static final Path REPORT = Path.of("build", "concurrency-report.md");
@@ -83,13 +87,22 @@ abstract class ConcurrencyTestSupport extends ApiTestSupport {
 				""", Long.class, operatorId, capacity);
 	}
 
+	// 행을 직접 넣을 때는 회차에 저장된 수도 함께 올린다
+	private void addSlotCounts(long slotId, int occupied, int waiting) {
+		jdbc.update("""
+				UPDATE slot SET occupied_count = occupied_count + ?, waiting_count = waiting_count + ? WHERE id = ?
+				""", occupied, waiting, slotId);
+	}
+
 	long insertReservation(long slotId, long userId) {
+		addSlotCounts(slotId, 1, 0);
 		return jdbc.queryForObject(
 				"INSERT INTO reservation (slot_id, user_id, status) VALUES (?, ?, 'CONFIRMED') RETURNING id",
 				Long.class, slotId, userId);
 	}
 
 	long insertWaiting(long slotId, long userId, int order) {
+		addSlotCounts(slotId, 0, 1);
 		return jdbc.queryForObject("""
 				INSERT INTO waitlist_entry (slot_id, user_id, status, created_at)
 				VALUES (?, ?, 'WAITING', now() - make_interval(secs => ?)) RETURNING id
@@ -97,6 +110,7 @@ abstract class ConcurrencyTestSupport extends ApiTestSupport {
 	}
 
 	OfferedRow insertOffered(long slotId, long userId, double secondsFromNow) {
+		addSlotCounts(slotId, 1, 0);
 		Map<String, Object> row = jdbc.queryForMap("""
 				INSERT INTO waitlist_entry (slot_id, user_id, status, offered_at, expires_at)
 				VALUES (?, ?, 'OFFERED', clock_timestamp(), clock_timestamp() + make_interval(secs => ?))
@@ -182,12 +196,6 @@ abstract class ConcurrencyTestSupport extends ApiTestSupport {
 	}
 
 	void report(String scenario, int trials, int violations, String detail) {
-		writeReport(scenario, trials, violations, detail);
-		assertThat(violations).as("%s: %d/%d 시도에서 불변식 위반 (%s)", scenario, violations, trials, detail).isZero();
-	}
-
-	/** 보고서에만 남긴다. 위반이 예상되는 한계 확인 테스트는 결과를 직접 단언한다. */
-	void writeReport(String scenario, int trials, int violations, String detail) {
 		String row = "| %s | %d | %d | %s |%n".formatted(scenario, trials, violations, detail);
 		System.out.print("[CONCURRENCY] " + row);
 		try {
@@ -200,6 +208,7 @@ abstract class ConcurrencyTestSupport extends ApiTestSupport {
 		catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
+		assertThat(violations).as("%s: %d/%d 시도에서 불변식 위반 (%s)", scenario, violations, trials, detail).isZero();
 	}
 
 }
