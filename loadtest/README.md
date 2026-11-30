@@ -23,10 +23,16 @@ loadtest/explore.sh reserve hot
 loadtest/baseline.sh
 ```
 
-변경 전후는 두 커밋을 번갈아 실행해 비교한다. 따로 잰 값은 시간대에 따라 달라지므로 비교에는 이 방법을 쓴다. 약 1시간 20분 걸리고, 결과는 `build/loadtest/compare.md`에 쌓인다.
+변경 전후는 커밋을 번갈아 실행해 비교한다. 따로 잰 값은 시간대에 따라 달라지므로 비교에는 이 방법을 쓴다. 커밋 2개면 약 1시간 40분 걸리고, 결과는 `build/loadtest/compare.md`에 쌓인다.
 
 ```bash
 loadtest/compare.sh <전 커밋> <후 커밋>
+```
+
+한 회차에 몰릴 때 다른 회차에 미치는 영향은 다음처럼 비교한다. 커밋은 3개 이상도 지정할 수 있고, 결과는 `build/loadtest/compare-mixed.md`에 쌓인다.
+
+```bash
+SUITE=mixed loadtest/compare.sh <커밋> <커밋> [<커밋>...]
 ```
 
 측정 결과:
@@ -42,7 +48,7 @@ loadtest/compare.sh <전 커밋> <후 커밋>
 
 | 인자 | 값 |
 |---|---|
-| 시나리오 | `reserve` 예약 신청 / `cancel` 대기자가 있는 회차의 예약 취소 |
+| 시나리오 | `reserve` 예약 신청 / `cancel` 대기자가 있는 회차의 예약 취소 / `mixed` 몰린 회차의 영향(아래) |
 | 분포 | `hot` 회차 1개에 집중 / `spread` 회차 100개에 분산 |
 | 동시 사용자 | k6 VU 수 |
 | 프로필 | `perf` 모든 요청이 성공하는 정원(기본값) / `limit` 정원이 작아 초과 여부를 확인(reserve만) |
@@ -53,6 +59,22 @@ loadtest/compare.sh <전 커밋> <후 커밋>
 | `POOL` | 10 | DB 커넥션 풀 크기 |
 | `BUILD` | 1 | `0`이면 jar 빌드 생략 |
 | `JAR` | `build/libs`의 jar | 실행할 jar 지정 |
+
+## 몰린 회차의 영향 (`mixed`)
+
+회차 1개에 예약이 몰리는 동안, 다른 회차 100개에 보내는 예약이 얼마나 느려지는지 잰다.
+
+```bash
+loadtest/run.sh mixed hot 100
+```
+
+| 항목 | 내용 |
+|---|---|
+| 다른 회차 | 회차 2-101에 초당 `RATE`건(기본 30)을 `DURATION`초(기본 30) 동안 보낸다. 응답이 늦어져도 같은 속도로 보낸다 |
+| 몰린 회차 | 동시 사용자 N명이 회차 1에 `DURATION`초 동안 계속 예약한다. `0`이면 몰림 없이 기준값을 잰다 |
+| 프로필 | `perf` 몰린 회차의 요청이 모두 성공 / `limit` 정원 100석이 차서 대부분 거절 |
+
+결과는 `build/loadtest/results-mixed.md`에 쌓인다. `타`로 시작하는 열이 다른 회차, `몰림`으로 시작하는 열이 몰린 회차다. `타 미전송`은 k6가 보낼 사용자를 더 만들지 못해 보내지 못한 요청 수다.
 
 ## 조건
 
