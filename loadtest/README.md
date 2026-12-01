@@ -48,6 +48,7 @@ SUITE=mixed loadtest/compare.sh <커밋> <커밋> [<커밋>...]
 - [N+1 해결 전후 비교 (2026-12-01)](results/2026-12-01-n-plus-one.md)
 - [커서 페이지네이션 전후 비교 (2026-12-01)](results/2026-12-01-cursor-pagination.md)
 - [주기 작업 쿼리 개선 (2026-12-01)](results/2026-12-01-sweep-query.md)
+- [회차 목록 캐시 (2026-12-01)](results/2026-12-01-slot-list-cache.md)
 - [예약 신청 탐색 (2026-11-27)](results/2026-11-27-reserve-exploration.md)
 
 `run.sh`는 1회 실행마다 jar 빌드, 앱 기동(18080 포트, 힙 1GB), 시드, 워밍업, 측정, 불변식 확인, 앱 종료를 수행한다. 결과는 `build/loadtest/results.md`에 한 줄씩 쌓이고, 앱 로그는 `build/loadtest/app.log`에 남는다(실행마다 덮어씀).
@@ -113,6 +114,8 @@ docker exec -i waitlist-postgres psql -U slot -d waitlist_scale < loadtest/expla
 ```bash
 SUITE=read loadtest/compare.sh <커밋> [<커밋>]
 ```
+
+일부 API만 잴 때는 `APIS`에 아래 이름을 띄어 적는다. 예: `APIS="slots slot"`
 
 | API | 동시 사용자 | 내용 |
 |---|---|---|

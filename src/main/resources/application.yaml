@@ -24,6 +24,8 @@ app:
     enabled: true
     expiry-interval-ms: 10000
     sms-interval-ms: 5000
+  slot-list-cache:
+    ttl-ms: ${SLOT_LIST_CACHE_TTL_MS:5000} # 회차 목록의 회차 정보를 메모리에 두는 시간. 0이면 매번 DB에서 읽는다
   slot-gate:
     permits: ${SLOT_GATE_PERMITS:2} # 회차 하나에서 동시에 DB로 들어가는 처리 수. 커넥션 풀 크기보다 작아야 한다
     wait-ms: 10000 # 이 시간 안에 차례가 오지 않으면 503

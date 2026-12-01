@@ -26,6 +26,7 @@ public class SlotOperationService {
 	private final WaitlistEntryRepository waitlistEntryRepository;
 	private final Notifier notifier;
 	private final SlotGate slotGate;
+	private final SlotListCache slotListCache;
 
 	public SlotResponse block(Long slotId, Long operatorId) {
 		return slotGate.execute(slotId, () -> blockInTurn(slotId, operatorId));
@@ -34,6 +35,7 @@ public class SlotOperationService {
 	private SlotResponse blockInTurn(Long slotId, Long operatorId) {
 		Slot slot = lockOwnedSlot(slotId, operatorId);
 		slot.block();
+		slotListCache.clearAfterCommit();
 		return slotService.toResponse(slot);
 	}
 
@@ -44,6 +46,7 @@ public class SlotOperationService {
 	private SlotResponse unblockInTurn(Long slotId, Long operatorId) {
 		Slot slot = lockOwnedSlot(slotId, operatorId);
 		slot.unblock();
+		slotListCache.clearAfterCommit();
 		successionService.fillVacancies(slot);
 		return slotService.toResponse(slot);
 	}
@@ -67,6 +70,7 @@ public class SlotOperationService {
 		boolean capacityChanged = capacity != slot.getCapacity();
 		Instant previousOfferStopAt = slot.offerStopAt();
 		slot.updateSettings(capacity, acceptLimitMin, waitlistLimit, cancelBeforeMin, offerStopBeforeMin);
+		slotListCache.clearAfterCommit();
 		// 대기 항목을 읽기 전에 바꿔야 읽어 둔 이전 값이 다시 저장되지 않는다
 		if (!slot.offerStopAt().equals(previousOfferStopAt)) {
 			waitlistEntryRepository.moveOfferStop(slotId, slot.offerStopAt());

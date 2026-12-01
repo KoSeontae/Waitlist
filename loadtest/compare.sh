@@ -8,6 +8,7 @@
 #   standard : 예약·정원 초과·취소 9개 조건. 커밋 2개, 3회면 54회로 약 1시간 40분
 #   mixed    : 한 회차에 몰릴 때 다른 회차에 미치는 영향 3개 조건
 #   read     : 조회 API 6개 조건. 커밋 1개, 3회면 약 25분. 먼저 loadtest/scale-seed.sh로 데이터를 만든다
+#              APIS="slots slot"처럼 지정하면 그 API만 잰다
 # 결과: build/loadtest/compare.md (mixed는 compare-mixed.md, read는 compare-read.md).
 # 구분 열은 커밋이 2개면 전/후, 그 밖에는 지정한 순서의 A, B, C.
 # 전원이 연결된 macOS를 전제로 한다.
@@ -47,6 +48,17 @@ case "$SUITE" in
     RESULTS=build/loadtest/results-read.md
     # API 동시사용자. 운영자 회차 목록은 요청 1건이 수 초라 동시 사용자를 줄인다
     CONDITIONS=("slots 10" "slot 10" "myReservations 10" "myWaitlist 10" "myNotifications 10" "operatorSlots 2")
+    if [ -n "${APIS:-}" ]; then
+      read -ra wanted <<<"$APIS"
+      selected=()
+      for api in "${wanted[@]}"; do
+        for condition in "${CONDITIONS[@]}"; do
+          [ "${condition%% *}" = "$api" ] && selected+=("$condition")
+        done
+      done
+      [ ${#selected[@]} -eq ${#wanted[@]} ] || { echo "알 수 없는 API가 있습니다: $APIS" >&2; exit 2; }
+      CONDITIONS=("${selected[@]}")
+    fi
     ;;
   *) echo "SUITE는 standard, mixed, read 중 하나입니다: $SUITE" >&2; exit 2 ;;
 esac

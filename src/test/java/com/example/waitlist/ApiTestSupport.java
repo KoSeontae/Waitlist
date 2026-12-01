@@ -19,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.example.waitlist.slot.SlotListCache;
 import com.jayway.jsonpath.JsonPath;
 
 @Import(TestcontainersConfiguration.class)
@@ -32,9 +33,13 @@ abstract class ApiTestSupport {
 	@Autowired
 	protected JdbcTemplate jdbc;
 
+	@Autowired
+	protected SlotListCache slotListCache;
+
 	@BeforeEach
 	void cleanDatabase() {
 		jdbc.execute("TRUNCATE notification, reservation, waitlist_entry, slot, users RESTART IDENTITY CASCADE");
+		slotListCache.clear();
 	}
 
 	/** 모든 테스트가 끝날 때, 회차에 저장된 점유·대기 수가 실제 행 수와 같은지 확인한다. */
