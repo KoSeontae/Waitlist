@@ -14,12 +14,12 @@ import com.example.waitlist.notification.NotificationType;
 import com.example.waitlist.notification.Notifier;
 import com.example.waitlist.reservation.ReservationDtos.ReservationResponse;
 import com.example.waitlist.slot.Slot;
-import com.example.waitlist.slot.SlotOccupancy;
 import com.example.waitlist.slot.SlotRepository;
 import com.example.waitlist.slot.SlotSeats;
 import com.example.waitlist.slot.SlotService;
 import com.example.waitlist.user.UserRepository;
 import com.example.waitlist.waitlist.SuccessionService;
+import com.example.waitlist.waitlist.WaitlistEntryRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -30,9 +30,9 @@ public class ReservationService {
 	private static final int CLAIM_ATTEMPTS = 3;
 
 	private final ReservationRepository reservationRepository;
+	private final WaitlistEntryRepository waitlistEntryRepository;
 	private final SlotRepository slotRepository;
 	private final SlotService slotService;
-	private final SlotOccupancy occupancy;
 	private final SuccessionService successionService;
 	private final Notifier notifier;
 	private final UserRepository userRepository;
@@ -46,7 +46,7 @@ public class ReservationService {
 	private ReservationResponse reserveInTurn(Long slotId, Long userId) {
 		claimSeat(slotId, userId);
 		// 회차 행이 잠긴 뒤에 확인하므로, 같은 사용자의 앞선 요청이 남긴 결과가 보인다
-		if (occupancy.hasActiveParticipation(slotId, userId)) {
+		if (waitlistEntryRepository.existsActiveParticipation(slotId, userId)) {
 			throw new BusinessException(ErrorCode.ALREADY_ACTIVE);
 		}
 
@@ -124,7 +124,7 @@ public class ReservationService {
 			if (seats.getClosed()) {
 				throw new BusinessException(ErrorCode.APPLICATION_CLOSED);
 			}
-			if (occupancy.hasActiveParticipation(slotId, userId)) {
+			if (waitlistEntryRepository.existsActiveParticipation(slotId, userId)) {
 				throw new BusinessException(ErrorCode.ALREADY_ACTIVE);
 			}
 			if (seats.getWaiting() > 0 || seats.getOccupied() >= seats.getCapacity()) {

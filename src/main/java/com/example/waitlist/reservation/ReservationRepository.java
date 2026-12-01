@@ -15,8 +15,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	@EntityGraph(attributePaths = "user")
 	List<Reservation> findBySlotIdOrderByCreatedAtAscIdAsc(Long slotId);
 
-	int countBySlotIdAndStatus(Long slotId, ReservationStatus status);
-
+	/** 응답에 회차의 제목과 시작 시각이 필요해 함께 읽는다. */
+	@EntityGraph(attributePaths = "slot")
 	List<Reservation> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 
 	Optional<Reservation> findByWaitlistEntryId(Long waitlistEntryId);

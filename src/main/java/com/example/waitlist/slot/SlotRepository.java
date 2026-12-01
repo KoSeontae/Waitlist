@@ -1,6 +1,7 @@
 package com.example.waitlist.slot;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -59,6 +60,13 @@ public interface SlotRepository extends JpaRepository<Slot, Long> {
 			where id = :id
 			""", nativeQuery = true)
 	void addCounts(@Param("id") Long id, @Param("occupied") int occupied, @Param("waiting") int waiting);
+
+	/** 여러 회차의 저장된 수를 한 번에 읽는다. 항상 DB의 현재 값이다. */
+	@Query(value = """
+			select id as "id", occupied_count as "occupied", waiting_count as "waiting"
+			from slot where id in (:ids)
+			""", nativeQuery = true)
+	List<SlotCounts> findCounts(@Param("ids") Collection<Long> ids);
 
 	/** 항상 DB의 현재 값을 읽는다. */
 	@Query(value = """

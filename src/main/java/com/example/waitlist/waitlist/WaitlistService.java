@@ -2,6 +2,8 @@ package com.example.waitlist.waitlist;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,7 +18,6 @@ import com.example.waitlist.reservation.Reservation;
 import com.example.waitlist.reservation.ReservationDtos.ReservationResponse;
 import com.example.waitlist.reservation.ReservationRepository;
 import com.example.waitlist.slot.Slot;
-import com.example.waitlist.slot.SlotOccupancy;
 import com.example.waitlist.slot.SlotRepository;
 import com.example.waitlist.slot.SlotSeats;
 import com.example.waitlist.slot.SlotService;
@@ -37,7 +38,6 @@ public class WaitlistService {
 	private final Notifier notifier;
 	private final SlotRepository slotRepository;
 	private final SlotService slotService;
-	private final SlotOccupancy occupancy;
 	private final UserRepository userRepository;
 	private final DbTime dbTime;
 	private final SlotGate slotGate;
@@ -48,14 +48,14 @@ public class WaitlistService {
 
 	private WaitlistResponse applyInTurn(Long slotId, Long userId) {
 		joinQueue(slotId, userId);
-		if (occupancy.hasActiveParticipation(slotId, userId)) {
+		if (waitlistEntryRepository.existsActiveParticipation(slotId, userId)) {
 			throw new BusinessException(ErrorCode.ALREADY_ACTIVE);
 		}
 
 		// 회차 행이 잠긴 뒤의 시각을 써야 대기 순서가 처리 순서와 같다
 		WaitlistEntry entry = waitlistEntryRepository.save(WaitlistEntry.wait(slotService.findSlot(slotId),
 				userRepository.getReferenceById(userId), dbTime.now()));
-		return WaitlistResponse.from(entry, position(entry));
+		return WaitlistResponse.from(entry, positions(List.of(entry)).get(entry.getId()));
 	}
 
 	public void cancel(Long entryId, Long userId) {
@@ -130,8 +130,10 @@ public class WaitlistService {
 
 	@Transactional(readOnly = true)
 	public List<WaitlistResponse> listMine(Long userId) {
-		return waitlistEntryRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
-				.map(entry -> WaitlistResponse.from(entry, position(entry)))
+		List<WaitlistEntry> entries = waitlistEntryRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId);
+		Map<Long, Integer> positions = positions(entries);
+		return entries.stream()
+				.map(entry -> WaitlistResponse.from(entry, positions.get(entry.getId())))
 				.toList();
 	}
 
@@ -148,7 +150,7 @@ public class WaitlistService {
 			if (seats.getClosed()) {
 				throw new BusinessException(ErrorCode.APPLICATION_CLOSED);
 			}
-			if (occupancy.hasActiveParticipation(slotId, userId)) {
+			if (waitlistEntryRepository.existsActiveParticipation(slotId, userId)) {
 				throw new BusinessException(ErrorCode.ALREADY_ACTIVE);
 			}
 			if (seats.getWaiting() == 0 && seats.getOccupied() < seats.getCapacity()) {
@@ -181,13 +183,17 @@ public class WaitlistService {
 				.orElseThrow(() -> new BusinessException(ErrorCode.INVALID_STATE));
 	}
 
-	private Integer position(WaitlistEntry entry) {
-		if (entry.getStatus() != WaitlistStatus.WAITING) {
-			return null;
+	/** 대기 중인 항목의 id별 순번. 대기 중이 아닌 항목은 담지 않는다. */
+	private Map<Long, Integer> positions(List<WaitlistEntry> entries) {
+		List<Long> waitingIds = entries.stream()
+				.filter(entry -> entry.getStatus() == WaitlistStatus.WAITING)
+				.map(WaitlistEntry::getId)
+				.toList();
+		if (waitingIds.isEmpty()) {
+			return Map.of();
 		}
-		long ahead = waitlistEntryRepository.countAhead(entry.getSlot().getId(), WaitlistStatus.WAITING,
-				entry.getCreatedAt(), entry.getId());
-		return (int) ahead + 1;
+		return waitlistEntryRepository.findPositions(waitingIds).stream()
+				.collect(Collectors.toMap(WaitlistPosition::getId, p -> (int) p.getPosition()));
 	}
 
 }
