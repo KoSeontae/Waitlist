@@ -35,11 +35,11 @@ export function options() {
 }
 
 // 로그인(BCrypt)이 CPU를 쓰지 않도록 서버와 같은 비밀키로 토큰을 직접 서명한다.
-export function authParams(userId) {
+export function authParams(userId, role = 'USER') {
   const now = Math.floor(Date.now() / 1000);
   const header = encoding.b64encode(JSON.stringify({ alg: 'HS256' }), 'rawurl');
   const payload = encoding.b64encode(
-    JSON.stringify({ sub: String(userId), role: 'USER', iat: now, exp: now + 3600 }),
+    JSON.stringify({ sub: String(userId), role, iat: now, exp: now + 3600 }),
     'rawurl'
   );
   const signature = crypto.hmac('sha256', __ENV.JWT_SECRET, `${header}.${payload}`, 'base64rawurl');
