@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +14,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.error.ErrorCode;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 
 /**
  * 회차 행을 바꾸는 처리가 회차마다 동시에 DB에 들어가는 수를 제한한다. 제한이 없으면 한 회차에 몰린 요청이 행 잠금을
@@ -29,15 +35,28 @@ public class SlotGate {
 	private final TransactionTemplate transactionTemplate;
 	private final int permits;
 	private final long waitMillis;
+	private final AtomicInteger waiting = new AtomicInteger();
+	private final Timer waitTime;
+	private final Counter rejected;
 
 	SlotGate(TransactionTemplate transactionTemplate, @Value("${app.slot-gate.permits}") int permits,
-			@Value("${app.slot-gate.wait-ms}") long waitMillis) {
+			@Value("${app.slot-gate.wait-ms}") long waitMillis, MeterRegistry meterRegistry) {
 		if (permits < 1) {
 			throw new IllegalArgumentException("app.slot-gate.permits는 1 이상이어야 합니다: " + permits);
 		}
 		this.transactionTemplate = transactionTemplate;
 		this.permits = permits;
 		this.waitMillis = waitMillis;
+		Gauge.builder("waitlist.slot.gate.waiting", waiting, AtomicInteger::get)
+				.description("회차의 차례를 기다리는 처리 수")
+				.register(meterRegistry);
+		this.waitTime = Timer.builder("waitlist.slot.gate.wait")
+				.description("회차의 차례를 기다린 시간")
+				.publishPercentileHistogram()
+				.register(meterRegistry);
+		this.rejected = Counter.builder("waitlist.slot.gate.rejected")
+				.description("차례를 얻지 못해 거절한 처리 수")
+				.register(meterRegistry);
 	}
 
 	/** 회차의 차례를 얻은 뒤 새 트랜잭션에서 실행하고, 트랜잭션이 끝나면 차례를 넘긴다. */
@@ -86,15 +105,21 @@ public class SlotGate {
 	}
 
 	private void enter(Semaphore semaphore) {
-		boolean entered;
+		Timer.Sample sample = Timer.start();
+		boolean entered = false;
+		waiting.incrementAndGet();
 		try {
 			entered = semaphore.tryAcquire(waitMillis, TimeUnit.MILLISECONDS);
 		}
 		catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			throw new BusinessException(ErrorCode.SLOT_BUSY);
+		}
+		finally {
+			waiting.decrementAndGet();
+			sample.stop(waitTime);
 		}
 		if (!entered) {
+			rejected.increment();
 			throw new BusinessException(ErrorCode.SLOT_BUSY);
 		}
 	}

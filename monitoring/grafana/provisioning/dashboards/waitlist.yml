@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: waitlist
+    type: file
+    # 화면에서 고친 내용은 저장하지 않고, 이 저장소의 파일을 기준으로 한다
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

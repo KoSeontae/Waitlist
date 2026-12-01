@@ -16,6 +16,18 @@ spring:
   flyway:
     enabled: true
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health # 지표를 수집하는 환경에서만 prometheus를 더하고 관리 포트를 따로 연다
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true # 응답 시간의 백분위수를 계산할 수 있게 구간별 횟수를 남긴다
+
 app:
   jwt:
     secret: ${JWT_SECRET:local-dev-only-secret-change-me-0123456789abcdef}

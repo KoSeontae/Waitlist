@@ -16,7 +16,7 @@
 
 ## 기술 스택
 
-Java 21, Spring Boot 4.1.1, Spring Security + JWT, Spring Data JPA, PostgreSQL 16, Flyway, Caffeine, Testcontainers
+Java 21, Spring Boot 4.1.1, Spring Security + JWT, Spring Data JPA, PostgreSQL 16, Flyway, Caffeine, Micrometer + Prometheus + Grafana, Testcontainers
 
 ## 실행
 
@@ -36,6 +36,8 @@ JDK 없이 앱까지 컨테이너로 실행할 수 있다. 개발용 기본 비�
 docker compose --profile app up -d --build
 ```
 
+컨테이너로 실행하면 상태 확인과 지표는 앱의 관리 포트(8081)에서만 열리며, 이 포트는 컨테이너 밖에 공개하지 않는다.
+
 환경 변수로 설정을 바꿀 수 있다.
 
 | 변수 | 기본값 | 설명 |
@@ -46,12 +48,36 @@ docker compose --profile app up -d --build
 | `SLOT_GATE_PERMITS` | `2` | 회차 하나에서 동시에 DB로 들어가는 처리 수. 커넥션 풀 크기(10)보다 작아야 한다 |
 | `SLOT_LIST_CACHE_TTL_MS` | `5000` | 회차 목록의 회차 정보를 앱 메모리에 두는 시간(ms). 점유 수와 대기 수는 담지 않는다. `0`이면 매번 DB에서 읽는다 |
 
+## 모니터링
+
+앱, Prometheus, Grafana를 함께 실행한다. 모두 이 컴퓨터에서만 접속된다.
+
+```bash
+docker compose --profile app --profile monitoring up -d --build
+```
+
+- Grafana: http://localhost:3000 (첫 화면이 대시보드, 로그인 없이 볼 수 있다)
+- Prometheus: http://localhost:9090
+
+요청, JVM, 커넥션 풀 지표에 더해 다음 지표를 남긴다.
+
+| 지표 | 내용 |
+|---|---|
+| `waitlist.slot.gate.waiting` | 회차별 동시 실행 제한 앞에서 기다리는 처리 수 |
+| `waitlist.slot.gate.wait` | 차례를 기다린 시간 |
+| `waitlist.slot.gate.rejected` | 차례를 얻지 못해 `503`으로 거절한 수 |
+| `waitlist.sweep.slots` | 만료 처리가 다룬 회차 수(`processed` / `deferred` / `failed`) |
+| `waitlist.sms.pending` | 발송을 기다리는 문자 수 |
+| `cache.gets{cache="slotList"}` | 회차 목록 캐시의 적중과 실패 |
+
+부하 측정을 할 때는 모니터링 컨테이너를 끈다.
+
 ## CI
 
 `dev`, `main`으로의 PR과 푸시마다 GitHub Actions가 실행된다([ci.yml](.github/workflows/ci.yml)).
 
 1. 단위·통합 테스트와 동시성 시나리오
-2. 컨테이너 이미지를 만들고 DB와 함께 띄워 상태 확인
+2. 컨테이너 이미지를 만들고 DB와 함께 띄워, 상태 확인과 지표를 점검
 
 ## 테스트
 

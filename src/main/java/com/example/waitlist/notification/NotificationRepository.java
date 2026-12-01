@@ -30,6 +30,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 			""", nativeQuery = true)
 	List<Notification> findPendingSms(@Param("limit") int limit);
 
+	/** 발송을 기다리는 문자 수. 부분 인덱스(ix_notification_pending_sms)만 읽는다. */
+	@Query(value = "select count(*) from notification where channel = 'SMS' and status = 'PENDING'",
+			nativeQuery = true)
+	long countPendingSms();
+
 	@Transactional
 	@Modifying
 	@Query("""

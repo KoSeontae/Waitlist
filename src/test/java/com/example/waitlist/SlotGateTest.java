@@ -23,11 +23,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.example.waitlist.global.concurrency.SlotGate;
 import com.zaxxer.hikari.HikariDataSource;
 
 @TestPropertySource(properties = { "app.slot-gate.permits=1", "app.slot-gate.wait-ms=2000" })
 class SlotGateTest extends ApiTestSupport {
+
+	@Autowired
+	MeterRegistry meterRegistry;
 
 	@Autowired
 	SlotGate slotGate;
@@ -82,10 +87,14 @@ class SlotGateTest extends ApiTestSupport {
 		long slotId = createSlot(signupAndLogin("operator@test.com", "OPERATOR"), 1);
 		String user = signupAndLogin("user@test.com", "USER");
 		Future<?> holder = holdTurn(slotId);
+		double rejectedBefore = meterRegistry.get("waitlist.slot.gate.rejected").counter().count();
 
 		mockMvc.perform(post("/slots/" + slotId + "/reservations").header("Authorization", bearer(user)))
 				.andExpect(status().isServiceUnavailable())
 				.andExpect(jsonPath("$.code").value("SLOT_BUSY"));
+
+		assertThat(meterRegistry.get("waitlist.slot.gate.rejected").counter().count()).isEqualTo(rejectedBefore + 1);
+		assertThat(meterRegistry.get("waitlist.slot.gate.waiting").gauge().value()).isZero();
 
 		release.countDown();
 		holder.get(5, TimeUnit.SECONDS);

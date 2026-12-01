@@ -20,6 +20,9 @@ import com.example.waitlist.slot.SlotRepository;
 import com.example.waitlist.slot.SlotSeats;
 import com.example.waitlist.slot.SlotService;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -34,6 +37,7 @@ public class SuccessionService {
 	private final DbTime dbTime;
 	private final Notifier notifier;
 	private final SlotGate slotGate;
+	private final MeterRegistry meterRegistry;
 
 	/** 빈자리 수만큼 순번대로 기회를 제공한다. 호출자의 트랜잭션이 회차 행을 잠근 상태에서 실행해야 한다. */
 	public int fillVacancies(Slot slot) {
@@ -72,18 +76,37 @@ public class SuccessionService {
 			try {
 				slotGate.run(slotId, () -> processDue(slotId));
 				processed++;
+				countSwept("processed");
 			}
 			catch (ConcurrencyFailureException e) {
+				countSwept("deferred");
 				log.info("회차 {}가 동시에 변경되어 다음 주기에 다시 처리합니다", slotId);
 			}
 			catch (BusinessException e) {
+				countSwept("deferred");
 				log.info("회차 {}에 요청이 몰려 다음 주기에 다시 처리합니다", slotId);
 			}
 			catch (RuntimeException e) {
+				countSwept("failed");
 				log.warn("회차 {} 만료 처리에 실패했습니다", slotId, e);
 			}
 		}
 		return processed;
+	}
+
+	// 처음 발생할 때 만들면 수집하는 쪽이 첫 증가분을 놓치므로, 시작할 때 0으로 등록한다
+	@PostConstruct
+	void registerSweepCounters() {
+		List.of("processed", "deferred", "failed").forEach(this::sweptCounter);
+	}
+
+	private void countSwept(String outcome) {
+		sweptCounter(outcome).increment();
+	}
+
+	// 만료 처리가 다룬 회차 수. 처리 시간은 스케줄 작업 지표(tasks.scheduled.execution)로 본다
+	private Counter sweptCounter(String outcome) {
+		return meterRegistry.counter("waitlist.sweep.slots", "outcome", outcome);
 	}
 
 	private void processDue(Long slotId) {
