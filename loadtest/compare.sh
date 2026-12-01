@@ -49,13 +49,14 @@ case "$SUITE" in
     # API 동시사용자. 운영자 회차 목록은 요청 1건이 수 초라 동시 사용자를 줄인다
     CONDITIONS=("slots 10" "slot 10" "myReservations 10" "myWaitlist 10" "myNotifications 10" "operatorSlots 2")
     if [ -n "${APIS:-}" ]; then
+      read -ra wanted <<<"$APIS"
       selected=()
-      for api in $APIS; do
+      for api in "${wanted[@]}"; do
         for condition in "${CONDITIONS[@]}"; do
           [ "${condition%% *}" = "$api" ] && selected+=("$condition")
         done
       done
-      [ ${#selected[@]} = "$(wc -w <<<"$APIS")" ] || { echo "알 수 없는 API가 있습니다: $APIS" >&2; exit 2; }
+      [ ${#selected[@]} -eq ${#wanted[@]} ] || { echo "알 수 없는 API가 있습니다: $APIS" >&2; exit 2; }
       CONDITIONS=("${selected[@]}")
     fi
     ;;
