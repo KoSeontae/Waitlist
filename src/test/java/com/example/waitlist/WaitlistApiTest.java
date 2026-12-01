@@ -94,10 +94,10 @@ class WaitlistApiTest extends ApiTestSupport {
 				.andExpect(status().isNoContent());
 
 		mockMvc.perform(get("/me/waitlist").header("Authorization", bearer(carol)))
-				.andExpect(jsonPath("$[0].position").value(1));
+				.andExpect(jsonPath("$.items[0].position").value(1));
 		mockMvc.perform(get("/me/waitlist").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$[0].status").value("CANCELED"))
-				.andExpect(jsonPath("$[0].position").doesNotExist());
+				.andExpect(jsonPath("$.items[0].status").value("CANCELED"))
+				.andExpect(jsonPath("$.items[0].position").doesNotExist());
 	}
 
 	@Test

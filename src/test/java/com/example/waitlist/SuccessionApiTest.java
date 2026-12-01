@@ -48,8 +48,8 @@ class SuccessionApiTest extends ApiTestSupport {
 		assertWaitlistStatus(bob, "OFFERED");
 		assertWaitlistStatus(carol, "WAITING");
 		mockMvc.perform(get("/me/waitlist").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$[0].expiresAt").isNotEmpty())
-				.andExpect(jsonPath("$[0].position").doesNotExist());
+				.andExpect(jsonPath("$.items[0].expiresAt").isNotEmpty())
+				.andExpect(jsonPath("$.items[0].position").doesNotExist());
 		mockMvc.perform(get("/slots/" + slotId).header("Authorization", bearer(alice)))
 				.andExpect(jsonPath("$.occupied").value(1))
 				.andExpect(jsonPath("$.waitingCount").value(1));
@@ -102,7 +102,7 @@ class SuccessionApiTest extends ApiTestSupport {
 				.andExpect(jsonPath("$.occupied").value(1))
 				.andExpect(jsonPath("$.remaining").value(0));
 		mockMvc.perform(get("/me/reservations").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$.length()").value(1));
+				.andExpect(jsonPath("$.items.length()").value(1));
 	}
 
 	@Test
@@ -291,7 +291,7 @@ class SuccessionApiTest extends ApiTestSupport {
 	private void assertWaitlistStatus(String token, String expected) throws Exception {
 		mockMvc.perform(get("/me/waitlist").header("Authorization", bearer(token)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$[0].status").value(expected));
+				.andExpect(jsonPath("$.items[0].status").value(expected));
 	}
 
 }

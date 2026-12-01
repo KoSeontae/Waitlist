@@ -5,7 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -20,9 +20,25 @@ import jakarta.persistence.LockModeType;
  */
 public interface SlotRepository extends JpaRepository<Slot, Long> {
 
-	List<Slot> findByStartAtAfterOrderByStartAtAsc(Instant startAt, Pageable pageable);
+	/**
+	 * (시작 시각, id)가 주어진 위치보다 뒤인 회차를 빠른 순으로 읽는다. 두 값을 묶어 비교해야 인덱스에서 시작
+	 * 위치를 바로 찾는다.
+	 */
+	@Query("""
+			select s from Slot s
+			where (s.startAt, s.id) > (:startAt, :id)
+			order by s.startAt, s.id
+			""")
+	List<Slot> findPageAfter(@Param("startAt") Instant startAt, @Param("id") long id, Limit limit);
 
-	List<Slot> findByOwnerIdOrderByStartAtDesc(Long ownerId);
+	/** 운영자의 회차 중 (시작 시각, id)가 주어진 위치보다 앞선 것을 늦은 순으로 읽는다. */
+	@Query("""
+			select s from Slot s
+			where s.owner.id = :ownerId and (s.startAt, s.id) < (:startAt, :id)
+			order by s.startAt desc, s.id desc
+			""")
+	List<Slot> findOwnedPageBefore(@Param("ownerId") Long ownerId, @Param("startAt") Instant startAt,
+			@Param("id") long id, Limit limit);
 
 	boolean existsByIdAndOwnerId(Long id, Long ownerId);
 

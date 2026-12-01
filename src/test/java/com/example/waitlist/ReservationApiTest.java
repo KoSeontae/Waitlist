@@ -138,10 +138,10 @@ class ReservationApiTest extends ApiTestSupport {
 
 		mockMvc.perform(get("/me/reservations").header("Authorization", bearer(alice)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(1))
-				.andExpect(jsonPath("$[0].slotTitle").value("필라테스"));
+				.andExpect(jsonPath("$.items.length()").value(1))
+				.andExpect(jsonPath("$.items[0].slotTitle").value("필라테스"));
 		mockMvc.perform(get("/me/reservations").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$.length()").value(0));
+				.andExpect(jsonPath("$.items.length()").value(0));
 	}
 
 	private long reserve(long slotId, String token) throws Exception {

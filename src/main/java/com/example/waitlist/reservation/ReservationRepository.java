@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -15,9 +16,18 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 	@EntityGraph(attributePaths = "user")
 	List<Reservation> findBySlotIdOrderByCreatedAtAscIdAsc(Long slotId);
 
-	/** 응답에 회차의 제목과 시작 시각이 필요해 함께 읽는다. */
+	/**
+	 * 사용자의 예약 중 (신청 시각, id)가 주어진 위치보다 앞선 것을 최신순으로 읽는다. 응답에 회차의 제목과 시작
+	 * 시각이 필요해 함께 읽는다.
+	 */
 	@EntityGraph(attributePaths = "slot")
-	List<Reservation> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
+	@Query("""
+			select r from Reservation r
+			where r.user.id = :userId and (r.createdAt, r.id) < (:createdAt, :id)
+			order by r.createdAt desc, r.id desc
+			""")
+	List<Reservation> findPageByUser(@Param("userId") Long userId, @Param("createdAt") Instant createdAt,
+			@Param("id") long id, Limit limit);
 
 	Optional<Reservation> findByWaitlistEntryId(Long waitlistEntryId);
 

@@ -11,6 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.waitlist.global.concurrency.SlotGate;
 import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.error.ErrorCode;
+import com.example.waitlist.global.page.Cursor;
+import com.example.waitlist.global.page.CursorPage;
+import com.example.waitlist.global.page.PageParams;
 import com.example.waitlist.global.time.DbTime;
 import com.example.waitlist.notification.NotificationType;
 import com.example.waitlist.notification.Notifier;
@@ -129,8 +132,14 @@ public class WaitlistService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<WaitlistResponse> listMine(Long userId) {
-		List<WaitlistEntry> entries = waitlistEntryRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId);
+	public CursorPage<WaitlistResponse> listMine(Long userId, PageParams page) {
+		Cursor before = page.cursorOr(Cursor.newest());
+		return CursorPage.of(
+				waitlistEntryRepository.findPageByUser(userId, before.time(), before.id(), page.fetchLimit()), page,
+				entry -> new Cursor(entry.getCreatedAt(), entry.getId()), this::toResponses);
+	}
+
+	private List<WaitlistResponse> toResponses(List<WaitlistEntry> entries) {
 		Map<Long, Integer> positions = positions(entries);
 		return entries.stream()
 				.map(entry -> WaitlistResponse.from(entry, positions.get(entry.getId())))

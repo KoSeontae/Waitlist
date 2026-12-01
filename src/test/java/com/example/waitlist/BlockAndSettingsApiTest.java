@@ -275,7 +275,7 @@ class BlockAndSettingsApiTest extends ApiTestSupport {
 				""", Boolean.class);
 		assertThat(cappedAtNewStop).isTrue();
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$[0].type").value("OFFER_DEADLINE_CHANGED"));
+				.andExpect(jsonPath("$.items[0].type").value("OFFER_DEADLINE_CHANGED"));
 	}
 
 	@Test
@@ -322,7 +322,7 @@ class BlockAndSettingsApiTest extends ApiTestSupport {
 	private void assertWaitlistStatus(String token, String expected) throws Exception {
 		mockMvc.perform(get("/me/waitlist").header("Authorization", bearer(token)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$[0].status").value(expected));
+				.andExpect(jsonPath("$.items[0].status").value(expected));
 	}
 
 }

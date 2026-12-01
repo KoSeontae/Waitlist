@@ -81,7 +81,7 @@ class AuthAndSlotApiTest extends ApiTestSupport {
 				.andExpect(jsonPath("$.waitingCount").value(0));
 		mockMvc.perform(get("/slots").header("Authorization", bearer(userToken)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(1));
+				.andExpect(jsonPath("$.items.length()").value(1));
 	}
 
 	@Test

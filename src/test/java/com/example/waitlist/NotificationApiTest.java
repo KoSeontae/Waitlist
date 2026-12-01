@@ -48,13 +48,13 @@ class NotificationApiTest extends ApiTestSupport {
 
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(bob)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(1))
-				.andExpect(jsonPath("$[0].type").value("OFFER_GRANTED"))
-				.andExpect(jsonPath("$[0].slotId").value(slotId))
-				.andExpect(jsonPath("$[0].waitlistEntryId").value(bobEntry))
-				.andExpect(jsonPath("$[0].read").value(false));
+				.andExpect(jsonPath("$.items.length()").value(1))
+				.andExpect(jsonPath("$.items[0].type").value("OFFER_GRANTED"))
+				.andExpect(jsonPath("$.items[0].slotId").value(slotId))
+				.andExpect(jsonPath("$.items[0].waitlistEntryId").value(bobEntry))
+				.andExpect(jsonPath("$.items[0].read").value(false));
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(alice)))
-				.andExpect(jsonPath("$.length()").value(0));
+				.andExpect(jsonPath("$.items.length()").value(0));
 	}
 
 	@Test
@@ -69,9 +69,9 @@ class NotificationApiTest extends ApiTestSupport {
 				.andExpect(status().isOk());
 
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$.length()").value(2))
-				.andExpect(jsonPath("$[0].type").value("RESERVATION_CONFIRMED"))
-				.andExpect(jsonPath("$[1].type").value("OFFER_GRANTED"));
+				.andExpect(jsonPath("$.items.length()").value(2))
+				.andExpect(jsonPath("$.items[0].type").value("RESERVATION_CONFIRMED"))
+				.andExpect(jsonPath("$.items[1].type").value("OFFER_GRANTED"));
 	}
 
 	@Test
@@ -87,9 +87,9 @@ class NotificationApiTest extends ApiTestSupport {
 		successionService.sweep();
 
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$[0].type").value("OFFER_EXPIRED"));
+				.andExpect(jsonPath("$.items[0].type").value("OFFER_EXPIRED"));
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(carol)))
-				.andExpect(jsonPath("$[0].type").value("OFFER_GRANTED"));
+				.andExpect(jsonPath("$.items[0].type").value("OFFER_GRANTED"));
 	}
 
 	@Test
@@ -102,8 +102,8 @@ class NotificationApiTest extends ApiTestSupport {
 		successionService.sweep();
 
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$.length()").value(1))
-				.andExpect(jsonPath("$[0].type").value("SUCCESSION_CLOSED"));
+				.andExpect(jsonPath("$.items.length()").value(1))
+				.andExpect(jsonPath("$.items[0].type").value("SUCCESSION_CLOSED"));
 	}
 
 	@Test
@@ -117,7 +117,7 @@ class NotificationApiTest extends ApiTestSupport {
 					.andExpect(jsonPath("$.read").value(true));
 		}
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$[0].read").value(true));
+				.andExpect(jsonPath("$.items[0].read").value(true));
 	}
 
 	@Test
@@ -151,7 +151,7 @@ class NotificationApiTest extends ApiTestSupport {
 				FROM notification WHERE slot_id = ?
 				""", String.class, slotId)).isEqualTo("RESERVATION_CANCELED_BY_OPERATOR/SMS/SENT/0");
 		mockMvc.perform(get("/me/notifications").header("Authorization", bearer(alice)))
-				.andExpect(jsonPath("$.length()").value(0));
+				.andExpect(jsonPath("$.items.length()").value(0));
 	}
 
 	@Test
@@ -187,7 +187,7 @@ class NotificationApiTest extends ApiTestSupport {
 				.andExpect(status().isNoContent());
 		String body = mockMvc.perform(get("/me/notifications").header("Authorization", bearer(bob)))
 				.andReturn().getResponse().getContentAsString();
-		return ((Number) JsonPath.read(body, "$[0].id")).longValue();
+		return ((Number) JsonPath.read(body, "$.items[0].id")).longValue();
 	}
 
 	private long reserve(long slotId, String token) throws Exception {

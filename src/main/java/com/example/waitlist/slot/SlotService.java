@@ -6,13 +6,15 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.error.ErrorCode;
+import com.example.waitlist.global.page.Cursor;
+import com.example.waitlist.global.page.CursorPage;
+import com.example.waitlist.global.page.PageParams;
 import com.example.waitlist.global.time.DbTime;
 import com.example.waitlist.slot.SlotDtos.SlotCreateRequest;
 import com.example.waitlist.slot.SlotDtos.SlotResponse;
@@ -57,14 +59,21 @@ public class SlotService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<SlotResponse> listUpcoming(int limit) {
-		return toResponses(
-				slotRepository.findByStartAtAfterOrderByStartAtAsc(dbTime.now(), PageRequest.of(0, limit)));
+	public CursorPage<SlotResponse> listUpcoming(PageParams page) {
+		Cursor now = new Cursor(dbTime.now(), Long.MAX_VALUE);
+		Cursor requested = page.cursorOr(now);
+		// 앞 페이지를 본 뒤에 시작 시각이 지난 회차는 보여주지 않는다
+		Cursor after = requested.time().isBefore(now.time()) ? now : requested;
+		return CursorPage.of(slotRepository.findPageAfter(after.time(), after.id(), page.fetchLimit()), page,
+				SlotService::position, this::toResponses);
 	}
 
 	@Transactional(readOnly = true)
-	public List<SlotResponse> listOwned(Long ownerId) {
-		return toResponses(slotRepository.findByOwnerIdOrderByStartAtDesc(ownerId));
+	public CursorPage<SlotResponse> listOwned(Long ownerId, PageParams page) {
+		Cursor before = page.cursorOr(Cursor.newest());
+		return CursorPage.of(
+				slotRepository.findOwnedPageBefore(ownerId, before.time(), before.id(), page.fetchLimit()), page,
+				SlotService::position, this::toResponses);
 	}
 
 	public Slot findSlot(Long slotId) {
@@ -107,6 +116,10 @@ public class SlotService {
 				slot.isBlockedOverCapacity(), occupied,
 				Math.max(slot.getCapacity() - occupied, 0), counts.getWaiting(), slot.getAcceptLimitMin(),
 				slot.getWaitlistLimit(), slot.getCancelBeforeMin(), slot.getOfferStopBeforeMin());
+	}
+
+	private static Cursor position(Slot slot) {
+		return new Cursor(slot.getStartAt(), slot.getId());
 	}
 
 	private static int valueOrDefault(Integer value, int defaultValue) {

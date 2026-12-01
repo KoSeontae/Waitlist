@@ -100,6 +100,12 @@ loadtest/read-profile.sh
 docker exec -i waitlist-postgres psql -U slot -d waitlist_scale < loadtest/explain-scale.sql
 ```
 
+뒤쪽 페이지를 읽는 방법(OFFSET, OR 커서, 행 비교 커서)의 실행 계획은 다음으로 비교한다.
+
+```bash
+docker exec -i waitlist-postgres psql -U slot -d waitlist_scale < loadtest/explain-pagination.sql
+```
+
 동시 요청의 처리량과 지연은 API별로 잰다. 커밋 1개면 기준값, 2개면 전후 비교다. 결과는 `build/loadtest/compare-read.md`에 쌓인다.
 
 ```bash
