@@ -32,5 +32,23 @@ services:
       timeout: 3s
       retries: 10
 
+  # 앱까지 컨테이너로 실행할 때만 쓴다: docker compose --profile app up -d --build
+  app:
+    profiles: ["app"]
+    build: .
+    image: waitlist:local
+    container_name: waitlist-app
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/waitlist
+      DB_USERNAME: slot
+      DB_PASSWORD: slot
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-secret-change-me-0123456789abcdef}
+    ports:
+      # 개발용 기본 비밀키를 쓰므로 이 컴퓨터에서만 접속하게 한다
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres-data:
