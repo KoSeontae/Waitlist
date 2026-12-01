@@ -114,6 +114,8 @@ docker exec -i waitlist-postgres psql -U slot -d waitlist_scale < loadtest/expla
 SUITE=read loadtest/compare.sh <커밋> [<커밋>]
 ```
 
+일부 API만 잴 때는 `APIS`에 아래 이름을 띄어 적는다. 예: `APIS="slots slot"`
+
 | API | 동시 사용자 | 내용 |
 |---|---|---|
 | `slots` | 10 | 회차 목록 50건 |
