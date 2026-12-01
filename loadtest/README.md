@@ -43,6 +43,7 @@ SUITE=mixed loadtest/compare.sh <커밋> <커밋> [<커밋>...]
 - [낙관적 락 적용 전후 (2026-11-29)](results/2026-11-29-optimistic-lock.md)
 - [조건부 UPDATE 적용 전후 (2026-11-30)](results/2026-11-30-conditional-update.md)
 - [Redis 분산락 비교와 몰린 회차의 영향 (2026-12-01)](results/2026-12-01-redis-lock.md)
+- [회차별 동시 실행 제한 비교 (2026-12-01)](results/2026-12-01-slot-gate.md)
 - [예약 신청 탐색 (2026-11-27)](results/2026-11-27-reserve-exploration.md)
 
 `run.sh`는 1회 실행마다 jar 빌드, 앱 기동(18080 포트, 힙 1GB), 시드, 워밍업, 측정, 불변식 확인, 앱 종료를 수행한다. 결과는 `build/loadtest/results.md`에 한 줄씩 쌓이고, 앱 로그는 `build/loadtest/app.log`에 남는다(실행마다 덮어씀).
