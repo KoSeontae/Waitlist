@@ -34,6 +34,7 @@ public class SlotService {
 	private final SlotRepository slotRepository;
 	private final UserRepository userRepository;
 	private final DbTime dbTime;
+	private final SlotListCache slotListCache;
 
 	@Transactional
 	public SlotResponse create(Long ownerId, SlotCreateRequest request) {
@@ -50,6 +51,7 @@ public class SlotService {
 
 		Slot slot = Slot.create(userRepository.getReferenceById(ownerId), request.title(), request.startAt(),
 				request.capacity(), acceptLimitMin, waitlistLimit, cancelBeforeMin, offerStopBeforeMin, now);
+		slotListCache.clearAfterCommit();
 		return toResponse(slotRepository.save(slot));
 	}
 
@@ -58,14 +60,36 @@ public class SlotService {
 		return toResponse(findSlot(slotId));
 	}
 
-	@Transactional(readOnly = true)
+	/**
+	 * 회차 정보는 캐시에서 읽고, 점유 수와 대기 수는 매번 DB에서 읽는다. 트랜잭션을 걸지 않아 캐시에 있으면
+	 * SQL 1개만 보낸다.
+	 */
 	public CursorPage<SlotResponse> listUpcoming(PageParams page) {
+		List<SlotInfo> upcoming = slotListCache.get(page, () -> loadUpcoming(page));
+		return CursorPage.of(upcoming, page, slot -> new Cursor(slot.startAt(), slot.id()), this::withUpcomingSeats);
+	}
+
+	private List<SlotInfo> loadUpcoming(PageParams page) {
 		Cursor now = new Cursor(dbTime.now(), Long.MAX_VALUE);
 		Cursor requested = page.cursorOr(now);
 		// 앞 페이지를 본 뒤에 시작 시각이 지난 회차는 보여주지 않는다
 		Cursor after = requested.time().isBefore(now.time()) ? now : requested;
-		return CursorPage.of(slotRepository.findPageAfter(after.time(), after.id(), page.fetchLimit()), page,
-				SlotService::position, this::toResponses);
+		return slotRepository.findPageAfter(after.time(), after.id(), page.fetchLimit()).stream()
+				.map(SlotInfo::from)
+				.toList();
+	}
+
+	// 캐시에 담은 뒤 시작한 회차는 수를 읽을 때 빠지므로 결과에서도 뺀다
+	private List<SlotResponse> withUpcomingSeats(List<SlotInfo> slots) {
+		if (slots.isEmpty()) {
+			return List.of();
+		}
+		Map<Long, SlotCounts> counts = byId(
+				slotRepository.findUpcomingCounts(slots.stream().map(SlotInfo::id).toList()));
+		return slots.stream()
+				.filter(slot -> counts.containsKey(slot.id()))
+				.map(slot -> toResponse(slot, counts.get(slot.id())))
+				.toList();
 	}
 
 	@Transactional(readOnly = true)
@@ -103,19 +127,20 @@ public class SlotService {
 		if (slots.isEmpty()) {
 			return List.of();
 		}
-		Map<Long, SlotCounts> counts = slotRepository.findCounts(slots.stream().map(Slot::getId).toList())
-				.stream()
-				.collect(Collectors.toMap(SlotCounts::getId, Function.identity()));
-		return slots.stream().map(slot -> toResponse(slot, counts.get(slot.getId()))).toList();
+		Map<Long, SlotCounts> counts = byId(slotRepository.findCounts(slots.stream().map(Slot::getId).toList()));
+		return slots.stream().map(slot -> toResponse(SlotInfo.from(slot), counts.get(slot.getId()))).toList();
 	}
 
-	private static SlotResponse toResponse(Slot slot, SlotCounts counts) {
+	private static Map<Long, SlotCounts> byId(List<SlotCounts> counts) {
+		return counts.stream().collect(Collectors.toMap(SlotCounts::getId, Function.identity()));
+	}
+
+	private static SlotResponse toResponse(SlotInfo slot, SlotCounts counts) {
 		int occupied = counts.getOccupied();
-		return new SlotResponse(slot.getId(), slot.getOwner().getId(), slot.getTitle(), slot.getStartAt(),
-				slot.getCapacity(), slot.isBlocked() ? "BLOCKED" : "OPEN", slot.isBlockedManual(),
-				slot.isBlockedOverCapacity(), occupied,
-				Math.max(slot.getCapacity() - occupied, 0), counts.getWaiting(), slot.getAcceptLimitMin(),
-				slot.getWaitlistLimit(), slot.getCancelBeforeMin(), slot.getOfferStopBeforeMin());
+		return new SlotResponse(slot.id(), slot.ownerId(), slot.title(), slot.startAt(), slot.capacity(),
+				slot.blocked() ? "BLOCKED" : "OPEN", slot.blockedManual(), slot.blockedOverCapacity(), occupied,
+				Math.max(slot.capacity() - occupied, 0), counts.getWaiting(), slot.acceptLimitMin(),
+				slot.waitlistLimit(), slot.cancelBeforeMin(), slot.offerStopBeforeMin());
 	}
 
 	private static Cursor position(Slot slot) {

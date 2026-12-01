@@ -16,7 +16,7 @@
 
 ## 기술 스택
 
-Java 21, Spring Boot 4.1.1, Spring Security + JWT, Spring Data JPA, PostgreSQL 16, Flyway, Testcontainers
+Java 21, Spring Boot 4.1.1, Spring Security + JWT, Spring Data JPA, PostgreSQL 16, Flyway, Caffeine, Testcontainers
 
 ## 실행
 
@@ -38,6 +38,7 @@ docker compose up -d
 | `DB_USERNAME` / `DB_PASSWORD` | `slot` / `slot` | DB 계정 |
 | `JWT_SECRET` | 로컬 개발용 값 | 배포 시 반드시 변경 |
 | `SLOT_GATE_PERMITS` | `2` | 회차 하나에서 동시에 DB로 들어가는 처리 수. 커넥션 풀 크기(10)보다 작아야 한다 |
+| `SLOT_LIST_CACHE_TTL_MS` | `5000` | 회차 목록의 회차 정보를 앱 메모리에 두는 시간(ms). 점유 수와 대기 수는 담지 않는다. `0`이면 매번 DB에서 읽는다 |
 
 ## 테스트
 

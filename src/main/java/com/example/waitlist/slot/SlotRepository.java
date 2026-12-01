@@ -84,6 +84,13 @@ public interface SlotRepository extends JpaRepository<Slot, Long> {
 			""", nativeQuery = true)
 	List<SlotCounts> findCounts(@Param("ids") Collection<Long> ids);
 
+	/** 아직 시작하지 않은 회차만 저장된 수를 읽는다. 캐시에 담은 뒤 시작한 회차를 빼는 데도 쓴다. */
+	@Query(value = """
+			select id as "id", occupied_count as "occupied", waiting_count as "waiting"
+			from slot where id in (:ids) and start_at > statement_timestamp()
+			""", nativeQuery = true)
+	List<SlotCounts> findUpcomingCounts(@Param("ids") Collection<Long> ids);
+
 	/** 항상 DB의 현재 값을 읽는다. */
 	@Query(value = """
 			select blocked_manual or blocked_over_capacity as "blocked",

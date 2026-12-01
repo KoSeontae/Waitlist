@@ -59,6 +59,8 @@ class ListQueryTest extends ApiTestSupport {
 	@Test
 	void 회차_목록은_회차_수와_관계없이_SQL_2개로_회차별_수를_보여준다() throws Exception {
 		assertThat(statementsFor("/slots", alice)).isEqualTo(2);
+		// 두 번째부터는 회차 정보를 캐시에서 읽어 수만 조회한다
+		assertThat(statementsFor("/slots", alice)).isEqualTo(1);
 
 		mockMvc.perform(get("/slots").header("Authorization", bearer(alice)))
 				.andExpect(jsonPath("$.items[*].id").value(contains((int) first, (int) second, (int) third)))
