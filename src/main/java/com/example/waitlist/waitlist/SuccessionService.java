@@ -6,15 +6,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
-import com.example.waitlist.global.lock.SlotLock;
+import com.example.waitlist.global.concurrency.SlotGate;
+import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.time.DbTime;
 import com.example.waitlist.notification.Notifier;
 import com.example.waitlist.notification.NotificationType;
 import com.example.waitlist.slot.Slot;
-import com.example.waitlist.slot.SlotOccupancy;
+import com.example.waitlist.slot.SlotRepository;
+import com.example.waitlist.slot.SlotSeats;
 import com.example.waitlist.slot.SlotService;
 
 import lombok.RequiredArgsConstructor;
@@ -26,34 +29,35 @@ import lombok.extern.slf4j.Slf4j;
 public class SuccessionService {
 
 	private final SlotService slotService;
-	private final SlotOccupancy occupancy;
+	private final SlotRepository slotRepository;
 	private final WaitlistEntryRepository waitlistEntryRepository;
 	private final DbTime dbTime;
 	private final Notifier notifier;
-	private final SlotLock slotLock;
+	private final SlotGate slotGate;
 
-	/** 빈자리 수만큼 순번대로 기회를 제공한다. 호출자가 회차 락을 잡고 시작한 트랜잭션 안에서 실행해야 한다. */
+	/** 빈자리 수만큼 순번대로 기회를 제공한다. 호출자의 트랜잭션이 회차 행을 잠근 상태에서 실행해야 한다. */
 	public int fillVacancies(Slot slot) {
 		Instant now = dbTime.now();
-		int occupied = occupancy.occupied(slot.getId());
-		if (slot.isBlockedOverCapacity() && occupied <= slot.getCapacity()) {
+		SlotSeats seats = slotService.findSeats(slot.getId());
+		if (slot.isBlockedOverCapacity() && seats.getOccupied() <= slot.getCapacity()) {
 			slot.releaseOverCapacity();
 		}
 		if (slot.isBlocked() || !now.isBefore(slot.offerStopAt())) {
 			return 0;
 		}
-		int vacancies = slot.getCapacity() - occupied;
-		if (vacancies <= 0) {
+		int offers = Math.min(slot.getCapacity() - seats.getOccupied(), seats.getWaiting());
+		if (offers <= 0) {
 			return 0;
 		}
 
 		List<WaitlistEntry> next = waitlistEntryRepository.findBySlotIdAndStatusOrderByCreatedAtAscIdAsc(
-				slot.getId(), WaitlistStatus.WAITING, PageRequest.of(0, vacancies));
+				slot.getId(), WaitlistStatus.WAITING, PageRequest.of(0, offers));
 		Instant expiresAt = earlier(now.plus(slot.getAcceptLimitMin(), ChronoUnit.MINUTES), slot.offerStopAt());
 		next.forEach(entry -> {
 			entry.offer(now, expiresAt);
 			notifier.notify(entry.getUser().getId(), NotificationType.OFFER_GRANTED, slot.getId(), entry.getId());
 		});
+		slotRepository.addCounts(slot.getId(), next.size(), -next.size());
 		return next.size();
 	}
 
@@ -66,8 +70,14 @@ public class SuccessionService {
 		int processed = 0;
 		for (Long slotId : slotIds) {
 			try {
-				slotLock.run(slotId, () -> processDue(slotId));
+				slotGate.run(slotId, () -> processDue(slotId));
 				processed++;
+			}
+			catch (ConcurrencyFailureException e) {
+				log.info("회차 {}가 동시에 변경되어 다음 주기에 다시 처리합니다", slotId);
+			}
+			catch (BusinessException e) {
+				log.info("회차 {}에 요청이 몰려 다음 주기에 다시 처리합니다", slotId);
 			}
 			catch (RuntimeException e) {
 				log.warn("회차 {} 만료 처리에 실패했습니다", slotId, e);
@@ -77,21 +87,31 @@ public class SuccessionService {
 	}
 
 	private void processDue(Long slotId) {
-		Slot slot = slotService.findSlot(slotId);
+		Slot slot = slotService.lockSlot(slotId);
 		Instant now = dbTime.now();
 
-		waitlistEntryRepository
-				.findBySlotIdAndStatusAndExpiresAtLessThanEqual(slotId, WaitlistStatus.OFFERED, now)
-				.forEach(entry -> {
-					entry.resolve(WaitlistStatus.EXPIRED, now);
-					notifier.notify(entry.getUser().getId(), NotificationType.OFFER_EXPIRED, slotId, entry.getId());
-				});
+		int expired = 0;
+		for (WaitlistEntry entry : waitlistEntryRepository
+				.findBySlotIdAndStatusAndExpiresAtLessThanEqual(slotId, WaitlistStatus.OFFERED, now)) {
+			// 수락은 회차를 잠그지 않으므로, 아직 OFFERED일 때만 만료시킨다
+			if (waitlistEntryRepository.expireIfDue(entry.getId(), now) == 1) {
+				notifier.notify(entry.getUser().getId(), NotificationType.OFFER_EXPIRED, slotId, entry.getId());
+				expired++;
+			}
+		}
+		if (expired > 0) {
+			slotRepository.addCounts(slotId, -expired, 0);
+		}
 
 		if (!now.isBefore(slot.offerStopAt())) {
-			waitlistEntryRepository.findBySlotIdAndStatus(slotId, WaitlistStatus.WAITING).forEach(entry -> {
+			List<WaitlistEntry> waiting = waitlistEntryRepository.findBySlotIdAndStatus(slotId, WaitlistStatus.WAITING);
+			waiting.forEach(entry -> {
 				entry.resolve(WaitlistStatus.EXPIRED, now);
 				notifier.notify(entry.getUser().getId(), NotificationType.SUCCESSION_CLOSED, slotId, entry.getId());
 			});
+			if (!waiting.isEmpty()) {
+				slotRepository.addCounts(slotId, 0, -waiting.size());
+			}
 		}
 		fillVacancies(slot);
 	}

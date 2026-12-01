@@ -24,8 +24,6 @@ app:
     enabled: true
     expiry-interval-ms: 10000
     sms-interval-ms: 5000
-  lock:
-    redis-address: ${REDIS_URL:redis://localhost:6380}
-    wait-ms: 10000 # 이 시간 안에 회차 락을 얻지 못하면 503
-    lease-ms: 0 # 0이면 처리하는 동안 만료 시간을 자동으로 연장한다
-    watchdog-timeout-ms: 30000 # 자동 연장할 때의 만료 시간
+  slot-gate:
+    permits: ${SLOT_GATE_PERMITS:2} # 회차 하나에서 동시에 DB로 들어가는 처리 수. 커넥션 풀 크기보다 작아야 한다
+    wait-ms: 10000 # 이 시간 안에 차례가 오지 않으면 503

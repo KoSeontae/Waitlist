@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -22,11 +23,60 @@ public interface WaitlistEntryRepository extends JpaRepository<WaitlistEntry, Lo
 
 	int countBySlotIdAndStatus(Long slotId, WaitlistStatus status);
 
-	boolean existsBySlotIdAndUserIdAndStatusIn(Long slotId, Long userId, Collection<WaitlistStatus> statuses);
+	/**
+	 * 사용자가 회차에 확정 예약이나 활성 대기를 갖고 있는지 확인한다. 수락은 대기를 예약으로 바꾸므로, 두 테이블을
+	 * 한 문장으로 읽어야 그 사이에 커밋된 수락을 놓치지 않는다.
+	 */
+	@Query(value = """
+			select exists (select 1 from waitlist_entry
+			               where slot_id = :slotId and user_id = :userId and status in ('WAITING', 'OFFERED'))
+			    or exists (select 1 from reservation
+			               where slot_id = :slotId and user_id = :userId and status = 'CONFIRMED')
+			""", nativeQuery = true)
+	boolean existsActiveParticipation(@Param("slotId") Long slotId, @Param("userId") Long userId);
 
 	List<WaitlistEntry> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 
-	/** 엔티티를 읽지 않고 회차 id만 조회한다. 회차를 잠그기 전에 쓴다. */
+	/** 만료 전의 기회만 수락한다. 수락, 거절, 만료 처리가 겹쳐도 한 쪽만 상태를 바꾼다. */
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			update WaitlistEntry w set w.status = com.example.waitlist.waitlist.WaitlistStatus.ACCEPTED,
+			  w.resolvedAt = :now
+			where w.id = :id and w.status = com.example.waitlist.waitlist.WaitlistStatus.OFFERED
+			  and w.expiresAt > :now
+			""")
+	int acceptIfOffered(@Param("id") Long id, @Param("now") Instant now);
+
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			update WaitlistEntry w set w.status = com.example.waitlist.waitlist.WaitlistStatus.CANCELED,
+			  w.resolvedAt = :now
+			where w.id = :id and w.status = com.example.waitlist.waitlist.WaitlistStatus.OFFERED
+			""")
+	int declineIfOffered(@Param("id") Long id, @Param("now") Instant now);
+
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			update WaitlistEntry w set w.status = com.example.waitlist.waitlist.WaitlistStatus.EXPIRED,
+			  w.resolvedAt = :now
+			where w.id = :id and w.status = com.example.waitlist.waitlist.WaitlistStatus.OFFERED
+			  and w.expiresAt <= :now
+			""")
+	int expireIfDue(@Param("id") Long id, @Param("now") Instant now);
+
+	@Modifying(flushAutomatically = true)
+	@Query("""
+			update WaitlistEntry w set w.expiresAt = :expiresAt
+			where w.id = :id and w.status = com.example.waitlist.waitlist.WaitlistStatus.OFFERED
+			  and w.expiresAt > :expiresAt
+			""")
+	int shortenExpiryIfOffered(@Param("id") Long id, @Param("expiresAt") Instant expiresAt);
+
+	/** 영속성 컨텍스트에 읽어 둔 값이 아니라 DB의 현재 상태를 조회한다. */
+	@Query("select w.status from WaitlistEntry w where w.id = :id")
+	WaitlistStatus findStatus(@Param("id") Long id);
+
+	/** 엔티티를 읽지 않고 회차 id만 조회한다. 회차를 잠근 뒤에 엔티티를 읽기 위해 쓴다. */
 	@Query("select w.slot.id from WaitlistEntry w where w.id = :id")
 	Optional<Long> findSlotId(@Param("id") Long id);
 
