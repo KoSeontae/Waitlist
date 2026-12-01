@@ -67,6 +67,10 @@ public class SlotOperationService {
 		boolean capacityChanged = capacity != slot.getCapacity();
 		Instant previousOfferStopAt = slot.offerStopAt();
 		slot.updateSettings(capacity, acceptLimitMin, waitlistLimit, cancelBeforeMin, offerStopBeforeMin);
+		// 대기 항목을 읽기 전에 바꿔야 읽어 둔 이전 값이 다시 저장되지 않는다
+		if (!slot.offerStopAt().equals(previousOfferStopAt)) {
+			waitlistEntryRepository.moveOfferStop(slotId, slot.offerStopAt());
+		}
 
 		if (capacityChanged) {
 			if (slotService.findSeats(slotId).getOccupied() > capacity) {

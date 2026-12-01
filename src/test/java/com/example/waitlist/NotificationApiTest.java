@@ -97,7 +97,7 @@ class NotificationApiTest extends ApiTestSupport {
 		long slotId = createSlot(operator, 1);
 		reserve(slotId, alice);
 		apply(slotId, bob);
-		jdbc.update("UPDATE slot SET start_at = now() - interval '1 minute' WHERE id = ?", slotId);
+		startSlotMinutesAgo(slotId, 1);
 
 		successionService.sweep();
 

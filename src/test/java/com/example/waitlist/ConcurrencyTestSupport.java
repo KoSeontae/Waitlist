@@ -104,18 +104,22 @@ abstract class ConcurrencyTestSupport extends ApiTestSupport {
 	long insertWaiting(long slotId, long userId, int order) {
 		addSlotCounts(slotId, 0, 1);
 		return jdbc.queryForObject("""
-				INSERT INTO waitlist_entry (slot_id, user_id, status, created_at)
-				VALUES (?, ?, 'WAITING', now() - make_interval(secs => ?)) RETURNING id
-				""", Long.class, slotId, userId, 1000.0 - order);
+				INSERT INTO waitlist_entry (slot_id, user_id, status, created_at, offer_stop_at)
+				SELECT id, ?, 'WAITING', now() - make_interval(secs => ?),
+				       start_at - offer_stop_before_min * interval '1 minute'
+				FROM slot WHERE id = ? RETURNING id
+				""", Long.class, userId, 1000.0 - order, slotId);
 	}
 
 	OfferedRow insertOffered(long slotId, long userId, double secondsFromNow) {
 		addSlotCounts(slotId, 1, 0);
 		Map<String, Object> row = jdbc.queryForMap("""
-				INSERT INTO waitlist_entry (slot_id, user_id, status, offered_at, expires_at)
-				VALUES (?, ?, 'OFFERED', clock_timestamp(), clock_timestamp() + make_interval(secs => ?))
+				INSERT INTO waitlist_entry (slot_id, user_id, status, offered_at, expires_at, offer_stop_at)
+				SELECT id, ?, 'OFFERED', clock_timestamp(), clock_timestamp() + make_interval(secs => ?),
+				       start_at - offer_stop_before_min * interval '1 minute'
+				FROM slot WHERE id = ?
 				RETURNING id, extract(epoch FROM (expires_at - clock_timestamp())) * 1000 AS remaining_ms
-				""", slotId, userId, secondsFromNow);
+				""", userId, secondsFromNow, slotId);
 		return new OfferedRow(((Number) row.get("id")).longValue(), ((Number) row.get("remaining_ms")).doubleValue());
 	}
 

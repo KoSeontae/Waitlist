@@ -123,7 +123,10 @@ class ReservationApiTest extends ApiTestSupport {
 	@Test
 	void 대기자가_있으면_빈자리가_있어도_신규_예약을_받지_않는다() throws Exception {
 		long slotId = createSlot(operator, 2);
-		jdbc.update("INSERT INTO waitlist_entry (slot_id, user_id, status) VALUES (?, 3, 'WAITING')", slotId);
+		jdbc.update("""
+				INSERT INTO waitlist_entry (slot_id, user_id, status, offer_stop_at)
+				SELECT id, 3, 'WAITING', start_at - offer_stop_before_min * interval '1 minute' FROM slot WHERE id = ?
+				""", slotId);
 		jdbc.update("UPDATE slot SET waiting_count = 1 WHERE id = ?", slotId);
 
 		mockMvc.perform(post("/slots/" + slotId + "/reservations").header("Authorization", bearer(alice)))
