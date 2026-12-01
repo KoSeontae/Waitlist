@@ -30,6 +30,12 @@ docker compose up -d
 - API 문서(Swagger UI): http://localhost:8080/swagger-ui.html
 - 헬스체크: http://localhost:8080/actuator/health
 
+JDK 없이 앱까지 컨테이너로 실행할 수 있다. 개발용 기본 비밀키를 쓰므로 이 컴퓨터에서만 접속된다.
+
+```bash
+docker compose --profile app up -d --build
+```
+
 환경 변수로 설정을 바꿀 수 있다.
 
 | 변수 | 기본값 | 설명 |
@@ -39,6 +45,13 @@ docker compose up -d
 | `JWT_SECRET` | 로컬 개발용 값 | 배포 시 반드시 변경 |
 | `SLOT_GATE_PERMITS` | `2` | 회차 하나에서 동시에 DB로 들어가는 처리 수. 커넥션 풀 크기(10)보다 작아야 한다 |
 | `SLOT_LIST_CACHE_TTL_MS` | `5000` | 회차 목록의 회차 정보를 앱 메모리에 두는 시간(ms). 점유 수와 대기 수는 담지 않는다. `0`이면 매번 DB에서 읽는다 |
+
+## CI
+
+`dev`, `main`으로의 PR과 푸시마다 GitHub Actions가 실행된다([ci.yml](.github/workflows/ci.yml)).
+
+1. 단위·통합 테스트와 동시성 시나리오
+2. 컨테이너 이미지를 만들고 DB와 함께 띄워 상태 확인
 
 ## 테스트
 
