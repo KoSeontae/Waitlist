@@ -19,6 +19,13 @@ BEGIN;
 
 TRUNCATE notification, reservation, waitlist_entry, slot, users RESTART IDENTITY CASCADE;
 
+-- 대기 항목에 승계 중단 시각이 있는 스키마(V7 이후)면, 임시 기본값으로 넣은 뒤 회차의 값으로 채운다
+SELECT EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_name = 'waitlist_entry' AND column_name = 'offer_stop_at') AS has_offer_stop \gset
+\if :has_offer_stop
+ALTER TABLE waitlist_entry ALTER COLUMN offer_stop_at SET DEFAULT 'epoch';
+\endif
+
 INSERT INTO users (email, password_hash, name, role)
 SELECT 'load' || n || '@example.test', 'not-used', 'load' || n, 'USER'
 FROM generate_series(1, 15000) AS n
@@ -86,6 +93,14 @@ UPDATE slot s
 SET occupied_count = (SELECT count(*) FROM reservation r WHERE r.slot_id = s.id AND r.status = 'CONFIRMED')
                    + (SELECT count(*) FROM waitlist_entry w WHERE w.slot_id = s.id AND w.status = 'OFFERED'),
     waiting_count  = (SELECT count(*) FROM waitlist_entry w WHERE w.slot_id = s.id AND w.status = 'WAITING');
+\endif
+
+\if :has_offer_stop
+UPDATE waitlist_entry w
+SET offer_stop_at = s.start_at - s.offer_stop_before_min * interval '1 minute'
+FROM slot s
+WHERE s.id = w.slot_id;
+ALTER TABLE waitlist_entry ALTER COLUMN offer_stop_at DROP DEFAULT;
 \endif
 
 COMMIT;

@@ -237,7 +237,7 @@ class SuccessionApiTest extends ApiTestSupport {
 		reserve(slotId, alice);
 		apply(slotId, bob);
 		apply(slotId, carol);
-		jdbc.update("UPDATE slot SET start_at = now() - interval '1 minute' WHERE id = ?", slotId);
+		startSlotMinutesAgo(slotId, 1);
 
 		successionService.sweep();
 

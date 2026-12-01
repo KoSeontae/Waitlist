@@ -53,6 +53,27 @@ abstract class ApiTestSupport {
 		assertThat(mismatched).as("저장된 점유·대기 수가 실제와 다른 회차").isEmpty();
 	}
 
+	/** 모든 테스트가 끝날 때, 대기 중인 항목의 승계 중단 시각이 회차의 설정과 같은지 확인한다. */
+	@AfterEach
+	void verifyOfferStopTimes() {
+		List<Map<String, Object>> mismatched = jdbc.queryForList("""
+				SELECT w.id, w.offer_stop_at, s.start_at, s.offer_stop_before_min
+				FROM waitlist_entry w JOIN slot s ON s.id = w.slot_id
+				WHERE w.status = 'WAITING'
+				  AND w.offer_stop_at <> s.start_at - s.offer_stop_before_min * interval '1 minute'
+				""");
+		assertThat(mismatched).as("승계 중단 시각이 회차와 다른 대기").isEmpty();
+	}
+
+	/** 시간이 지난 상황을 만들려고 시작 시각을 앞당긴다. 대기 항목에 복사한 승계 중단 시각도 함께 맞춘다. */
+	protected void startSlotMinutesAgo(long slotId, int minutes) {
+		jdbc.update("UPDATE slot SET start_at = now() - ? * interval '1 minute' WHERE id = ?", minutes, slotId);
+		jdbc.update("""
+				UPDATE waitlist_entry w SET offer_stop_at = s.start_at - s.offer_stop_before_min * interval '1 minute'
+				FROM slot s WHERE s.id = w.slot_id AND s.id = ?
+				""", slotId);
+	}
+
 	protected void signup(String email, String role) throws Exception {
 		mockMvc.perform(post("/auth/signup").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"" + email + "\",\"password\":\"password1234\",\"name\":\"n\",\"role\":\""

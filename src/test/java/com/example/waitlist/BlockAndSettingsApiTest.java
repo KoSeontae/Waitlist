@@ -10,9 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
+import com.example.waitlist.waitlist.SuccessionService;
+
 class BlockAndSettingsApiTest extends ApiTestSupport {
+
+	@Autowired
+	SuccessionService successionService;
 
 	String operator;
 	String otherOperator;
@@ -292,6 +298,34 @@ class BlockAndSettingsApiTest extends ApiTestSupport {
 
 		assertThat(jdbc.queryForObject("SELECT expires_at::text FROM waitlist_entry WHERE status = 'OFFERED'",
 				String.class)).isEqualTo(before);
+	}
+
+	@Test
+	void 승계_중단_시점을_앞당기면_대기는_다음_만료_처리에서_종료된다() throws Exception {
+		long slotId = createSlot(operator, 1);
+		reserve(slotId, alice);
+		apply(slotId, bob);
+
+		// 회차는 2880분 뒤에 시작하므로, 2900분 전을 중단 시점으로 하면 이미 지난 시각이 된다
+		mockMvc.perform(patchSlot(slotId, operator, "{\"cancelBeforeMin\":3000,\"offerStopBeforeMin\":2900}"))
+				.andExpect(status().isOk());
+		successionService.sweep();
+
+		assertWaitlistStatus(bob, "EXPIRED");
+	}
+
+	@Test
+	void 앞당긴_승계_중단_시점을_다시_늦추면_대기는_유지된다() throws Exception {
+		long slotId = createSlot(operator, 1);
+		reserve(slotId, alice);
+		apply(slotId, bob);
+		mockMvc.perform(patchSlot(slotId, operator, "{\"cancelBeforeMin\":3000,\"offerStopBeforeMin\":2900}"))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(patchSlot(slotId, operator, "{\"offerStopBeforeMin\":0}")).andExpect(status().isOk());
+		successionService.sweep();
+
+		assertWaitlistStatus(bob, "WAITING");
 	}
 
 	private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder patchSlot(long slotId,

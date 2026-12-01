@@ -54,12 +54,17 @@ public class WaitlistEntry {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	/** 회차의 승계 중단 시각. 대기 중인 항목을 시각으로 바로 찾기 위한 복사본이며, 회차 설정이 바뀌면 함께 바꾼다. */
+	@Column(name = "offer_stop_at", nullable = false)
+	private Instant offerStopAt;
+
 	public static WaitlistEntry wait(Slot slot, User user, Instant now) {
 		WaitlistEntry entry = new WaitlistEntry();
 		entry.slot = slot;
 		entry.user = user;
 		entry.status = WaitlistStatus.WAITING;
 		entry.createdAt = now;
+		entry.offerStopAt = slot.offerStopAt();
 		return entry;
 	}
 
