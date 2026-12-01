@@ -61,10 +61,10 @@ class ListQueryTest extends ApiTestSupport {
 		assertThat(statementsFor("/slots", alice)).isEqualTo(2);
 
 		mockMvc.perform(get("/slots").header("Authorization", bearer(alice)))
-				.andExpect(jsonPath("$[*].id").value(contains((int) first, (int) second, (int) third)))
-				.andExpect(jsonPath("$[*].occupied").value(contains(1, 1, 1)))
-				.andExpect(jsonPath("$[*].remaining").value(contains(0, 0, 1)))
-				.andExpect(jsonPath("$[*].waitingCount").value(contains(2, 1, 0)));
+				.andExpect(jsonPath("$.items[*].id").value(contains((int) first, (int) second, (int) third)))
+				.andExpect(jsonPath("$.items[*].occupied").value(contains(1, 1, 1)))
+				.andExpect(jsonPath("$.items[*].remaining").value(contains(0, 0, 1)))
+				.andExpect(jsonPath("$.items[*].waitingCount").value(contains(2, 1, 0)));
 	}
 
 	@Test
@@ -72,7 +72,7 @@ class ListQueryTest extends ApiTestSupport {
 		assertThat(statementsFor("/operator/slots", operator)).isEqualTo(2);
 
 		mockMvc.perform(get("/operator/slots").header("Authorization", bearer(operator)))
-				.andExpect(jsonPath("$[*].waitingCount").value(contains(0, 1, 2)));
+				.andExpect(jsonPath("$.items[*].waitingCount").value(contains(0, 1, 2)));
 	}
 
 	@Test
@@ -86,8 +86,8 @@ class ListQueryTest extends ApiTestSupport {
 
 		// 최근에 신청한 것부터 보여준다
 		mockMvc.perform(get("/me/waitlist").header("Authorization", bearer(carol)))
-				.andExpect(jsonPath("$[*].slotId").value(contains((int) second, (int) first)))
-				.andExpect(jsonPath("$[*].position").value(contains(1, 2)));
+				.andExpect(jsonPath("$.items[*].slotId").value(contains((int) second, (int) first)))
+				.andExpect(jsonPath("$.items[*].position").value(contains(1, 2)));
 	}
 
 	private long statementsFor(String path, String token) throws Exception {

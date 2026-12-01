@@ -46,6 +46,7 @@ SUITE=mixed loadtest/compare.sh <커밋> <커밋> [<커밋>...]
 - [회차별 동시 실행 제한 비교 (2026-12-01)](results/2026-12-01-slot-gate.md)
 - [조회 기준선 (2026-12-01)](results/2026-12-01-read-baseline.md)
 - [N+1 해결 전후 비교 (2026-12-01)](results/2026-12-01-n-plus-one.md)
+- [커서 페이지네이션 전후 비교 (2026-12-01)](results/2026-12-01-cursor-pagination.md)
 - [예약 신청 탐색 (2026-11-27)](results/2026-11-27-reserve-exploration.md)
 
 `run.sh`는 1회 실행마다 jar 빌드, 앱 기동(18080 포트, 힙 1GB), 시드, 워밍업, 측정, 불변식 확인, 앱 종료를 수행한다. 결과는 `build/loadtest/results.md`에 한 줄씩 쌓이고, 앱 로그는 `build/loadtest/app.log`에 남는다(실행마다 덮어씀).
@@ -98,6 +99,12 @@ loadtest/read-profile.sh
 
 ```bash
 docker exec -i waitlist-postgres psql -U slot -d waitlist_scale < loadtest/explain-scale.sql
+```
+
+뒤쪽 페이지를 읽는 방법(OFFSET, OR 커서, 행 비교 커서)의 실행 계획은 다음으로 비교한다.
+
+```bash
+docker exec -i waitlist-postgres psql -U slot -d waitlist_scale < loadtest/explain-pagination.sql
 ```
 
 동시 요청의 처리량과 지연은 API별로 잰다. 커밋 1개면 기준값, 2개면 전후 비교다. 결과는 `build/loadtest/compare-read.md`에 쌓인다.

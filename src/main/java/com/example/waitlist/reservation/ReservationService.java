@@ -9,6 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.waitlist.global.concurrency.SlotGate;
 import com.example.waitlist.global.error.BusinessException;
 import com.example.waitlist.global.error.ErrorCode;
+import com.example.waitlist.global.page.Cursor;
+import com.example.waitlist.global.page.CursorPage;
+import com.example.waitlist.global.page.PageParams;
 import com.example.waitlist.global.time.DbTime;
 import com.example.waitlist.notification.NotificationType;
 import com.example.waitlist.notification.Notifier;
@@ -105,10 +108,12 @@ public class ReservationService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<ReservationResponse> listMine(Long userId) {
-		return reservationRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
-				.map(ReservationResponse::from)
-				.toList();
+	public CursorPage<ReservationResponse> listMine(Long userId, PageParams page) {
+		Cursor before = page.cursorOr(Cursor.newest());
+		return CursorPage.of(
+				reservationRepository.findPageByUser(userId, before.time(), before.id(), page.fetchLimit()), page,
+				reservation -> new Cursor(reservation.getCreatedAt(), reservation.getId()),
+				reservations -> reservations.stream().map(ReservationResponse::from).toList());
 	}
 
 	/** 자리 하나를 조건부 UPDATE로 확보한다. 확보하지 못하면 이유를 확인해 거절한다. */

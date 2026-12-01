@@ -1,7 +1,7 @@
 package com.example.waitlist.waitlist;
 
-import java.util.List;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.waitlist.global.page.CursorPage;
+import com.example.waitlist.global.page.PageParams;
 import com.example.waitlist.global.security.AuthUser;
 import com.example.waitlist.reservation.ReservationDtos.ReservationResponse;
 import com.example.waitlist.waitlist.WaitlistDtos.WaitlistResponse;
@@ -47,8 +49,9 @@ public class WaitlistController {
 	}
 
 	@GetMapping("/me/waitlist")
-	public List<WaitlistResponse> listMine(@AuthenticationPrincipal AuthUser user) {
-		return waitlistService.listMine(user.id());
+	public CursorPage<WaitlistResponse> listMine(@AuthenticationPrincipal AuthUser user,
+			@ParameterObject PageParams page) {
+		return waitlistService.listMine(user.id(), page);
 	}
 
 }

@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -33,9 +34,15 @@ public interface WaitlistEntryRepository extends JpaRepository<WaitlistEntry, Lo
 			""", nativeQuery = true)
 	boolean existsActiveParticipation(@Param("slotId") Long slotId, @Param("userId") Long userId);
 
-	/** 응답에 회차의 제목이 필요해 함께 읽는다. */
+	/** 사용자의 대기 중 (신청 시각, id)가 주어진 위치보다 앞선 것을 최신순으로 읽는다. 응답에 회차의 제목이 필요하다. */
 	@EntityGraph(attributePaths = "slot")
-	List<WaitlistEntry> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
+	@Query("""
+			select w from WaitlistEntry w
+			where w.user.id = :userId and (w.createdAt, w.id) < (:createdAt, :id)
+			order by w.createdAt desc, w.id desc
+			""")
+	List<WaitlistEntry> findPageByUser(@Param("userId") Long userId, @Param("createdAt") Instant createdAt,
+			@Param("id") long id, Limit limit);
 
 	/** 만료 전의 기회만 수락한다. 수락, 거절, 만료 처리가 겹쳐도 한 쪽만 상태를 바꾼다. */
 	@Modifying(flushAutomatically = true)

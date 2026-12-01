@@ -6,26 +6,23 @@
 \set explain 'EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)'
 \pset footer off
 
-SELECT id AS entry_id, slot_id AS entry_slot, created_at AS entry_created
-FROM waitlist_entry WHERE user_id = 4 AND status = 'WAITING' ORDER BY id LIMIT 1 \gset
+-- 첫 페이지의 커서는 모든 항목보다 앞선 위치다
+\set newest '\'9999-12-31T00:00:00Z\', 9223372036854775807'
 
-\echo '## 회차 목록'
-:explain SELECT * FROM slot WHERE start_at > clock_timestamp() ORDER BY start_at LIMIT 50;
-\echo '## 회차 목록 (앱처럼 현재 시각을 값으로 넘긴 경우)'
+\echo '## 회차 목록 첫 페이지'
 SELECT clock_timestamp() AS now_value \gset
-:explain SELECT * FROM slot WHERE start_at > :'now_value' ORDER BY start_at LIMIT 50;
-\echo '## 점유 수 세기 (회차마다)'
-:explain SELECT count(id) FROM reservation WHERE slot_id = 45002 AND status = 'CONFIRMED';
-\echo '## 내 예약'
-:explain SELECT * FROM reservation WHERE user_id = 4 ORDER BY created_at DESC, id DESC;
-\echo '## 내 대기'
-:explain SELECT * FROM waitlist_entry WHERE user_id = 4 ORDER BY created_at DESC, id DESC;
-\echo '## 대기 순번 (대기 중인 항목마다)'
-:explain SELECT count(id) FROM waitlist_entry WHERE slot_id = :entry_slot AND status = 'WAITING' AND (created_at < :'entry_created' OR (created_at = :'entry_created' AND id < :entry_id));
-\echo '## 내 알림'
-:explain SELECT * FROM notification WHERE user_id = 4 AND channel = 'IN_APP' ORDER BY created_at DESC, id DESC;
-\echo '## 운영자 회차 목록'
-:explain SELECT * FROM slot WHERE owner_id = 100001 ORDER BY start_at DESC;
+:explain SELECT * FROM slot WHERE (start_at, id) > (:'now_value', 9223372036854775807) ORDER BY start_at, id LIMIT 21;
+\echo '## 내 예약 첫 페이지'
+:explain SELECT * FROM reservation r JOIN slot s ON s.id = r.slot_id WHERE r.user_id = 4 AND (r.created_at, r.id) < (:newest) ORDER BY r.created_at DESC, r.id DESC LIMIT 21;
+\echo '## 내 대기 첫 페이지'
+:explain SELECT * FROM waitlist_entry w JOIN slot s ON s.id = w.slot_id WHERE w.user_id = 4 AND (w.created_at, w.id) < (:newest) ORDER BY w.created_at DESC, w.id DESC LIMIT 21;
+\echo '## 대기 순번 (한 페이지의 대기 중인 항목 전체)'
+SELECT string_agg(id::text, ',') AS waiting_ids FROM waitlist_entry WHERE user_id = 4 AND status = 'WAITING' \gset
+:explain SELECT w.id, count(a.id) + 1 FROM waitlist_entry w LEFT JOIN waitlist_entry a ON a.slot_id = w.slot_id AND a.status = 'WAITING' AND (a.created_at < w.created_at OR (a.created_at = w.created_at AND a.id < w.id)) WHERE w.id IN (:waiting_ids) GROUP BY w.id;
+\echo '## 내 알림 첫 페이지'
+:explain SELECT * FROM notification WHERE user_id = 4 AND channel = 'IN_APP' AND (created_at, id) < (:newest) ORDER BY created_at DESC, id DESC LIMIT 21;
+\echo '## 운영자 회차 목록 첫 페이지'
+:explain SELECT * FROM slot WHERE owner_id = 100001 AND (start_at, id) < (:newest) ORDER BY start_at DESC, id DESC LIMIT 21;
 \echo '## 운영자 예약자 목록'
 :explain SELECT * FROM reservation r JOIN users u ON u.id = r.user_id WHERE r.slot_id = 45000 ORDER BY r.created_at, r.id;
 \echo '## 운영자 승계 이력'
