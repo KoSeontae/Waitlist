@@ -44,6 +44,7 @@ SUITE=mixed loadtest/compare.sh <커밋> <커밋> [<커밋>...]
 - [조건부 UPDATE 적용 전후 (2026-11-30)](results/2026-11-30-conditional-update.md)
 - [Redis 분산락 비교와 몰린 회차의 영향 (2026-12-01)](results/2026-12-01-redis-lock.md)
 - [회차별 동시 실행 제한 비교 (2026-12-01)](results/2026-12-01-slot-gate.md)
+- [조회 기준선 (2026-12-01)](results/2026-12-01-read-baseline.md)
 - [예약 신청 탐색 (2026-11-27)](results/2026-11-27-reserve-exploration.md)
 
 `run.sh`는 1회 실행마다 jar 빌드, 앱 기동(18080 포트, 힙 1GB), 시드, 워밍업, 측정, 불변식 확인, 앱 종료를 수행한다. 결과는 `build/loadtest/results.md`에 한 줄씩 쌓이고, 앱 로그는 `build/loadtest/app.log`에 남는다(실행마다 덮어씀).
@@ -78,7 +79,46 @@ loadtest/run.sh mixed hot 100
 
 결과는 `build/loadtest/results-mixed.md`에 쌓인다. `타`로 시작하는 열이 다른 회차, `몰림`으로 시작하는 열이 몰린 회차다. `타 미전송`은 k6가 보낼 사용자를 더 만들지 못해 보내지 못한 요청 수다.
 
+## 조회 성능
+
+대량 데이터에서 조회 API를 잰다. 데이터는 `waitlist_scale` DB에 따로 만들며(회차 5만, 예약 112만, 대기 26만, 알림 126만), 만드는 데 약 6분이 걸리고, 만든 날부터 30일 동안 그대로 쓴다(그 뒤에는 회차의 시작 시각이 지나 주기 작업이 데이터를 바꾼다). 분포는 `seed-scale.sql` 위쪽에 적혀 있다.
+
+```bash
+loadtest/scale-seed.sh
+```
+
+요청 1건의 SQL 수, 응답 크기, 순차 요청의 응답 시간은 다음으로 확인한다. 실행한 SQL은 `build/loadtest/read-sql/`에 남는다.
+
+```bash
+loadtest/read-profile.sh
+```
+
+주요 SQL의 실행 계획은 다음으로 확인한다.
+
+```bash
+docker exec -i waitlist-postgres psql -U slot -d waitlist_scale < loadtest/explain-scale.sql
+```
+
+동시 요청의 처리량과 지연은 API별로 잰다. 커밋 1개면 기준값, 2개면 전후 비교다. 결과는 `build/loadtest/compare-read.md`에 쌓인다.
+
+```bash
+SUITE=read loadtest/compare.sh <커밋> [<커밋>]
+```
+
+| API | 동시 사용자 | 내용 |
+|---|---|---|
+| `slots` | 10 | 회차 목록 50건 |
+| `slot` | 10 | 회차 상세 |
+| `myReservations` | 10 | 예약이 200건인 사용자의 내 예약 |
+| `myWaitlist` | 10 | 대기 이력이 200건인 사용자의 내 대기 |
+| `myNotifications` | 10 | 같은 사용자의 내 알림 |
+| `operatorSlots` | 2 | 회차가 1,000개인 운영자의 회차 목록 |
+
+실행마다 앱 기동 → 워밍업(15초) → 측정(30초)을 수행한다. 오류는 200이 아닌 응답이다.
+
 ## 조건
+
+아래는 쓰기 시나리오(`reserve`, `cancel`, `mixed`)의 조건이다.
 
 - 데이터는 `waitlist_load` DB에만 만든다. 실행마다 비우고 다시 채운다
 - 사용자 15,000명(측정 10,000 / 워밍업 5,000), 배경 회차 2,000개(예약 20,000건, 대기 10,000건)
