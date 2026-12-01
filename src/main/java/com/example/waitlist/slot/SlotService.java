@@ -2,6 +2,9 @@ package com.example.waitlist.slot;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -27,7 +30,6 @@ public class SlotService {
 	private static final int DEFAULT_OFFER_STOP_BEFORE_MIN = 0;
 
 	private final SlotRepository slotRepository;
-	private final SlotOccupancy occupancy;
 	private final UserRepository userRepository;
 	private final DbTime dbTime;
 
@@ -56,14 +58,13 @@ public class SlotService {
 
 	@Transactional(readOnly = true)
 	public List<SlotResponse> listUpcoming(int limit) {
-		return slotRepository.findByStartAtAfterOrderByStartAtAsc(dbTime.now(), PageRequest.of(0, limit)).stream()
-				.map(this::toResponse)
-				.toList();
+		return toResponses(
+				slotRepository.findByStartAtAfterOrderByStartAtAsc(dbTime.now(), PageRequest.of(0, limit)));
 	}
 
 	@Transactional(readOnly = true)
 	public List<SlotResponse> listOwned(Long ownerId) {
-		return slotRepository.findByOwnerIdOrderByStartAtDesc(ownerId).stream().map(this::toResponse).toList();
+		return toResponses(slotRepository.findByOwnerIdOrderByStartAtDesc(ownerId));
 	}
 
 	public Slot findSlot(Long slotId) {
@@ -85,12 +86,26 @@ public class SlotService {
 	}
 
 	SlotResponse toResponse(Slot slot) {
-		int occupied = occupancy.occupied(slot.getId());
-		int waiting = occupancy.waiting(slot.getId());
+		return toResponses(List.of(slot)).getFirst();
+	}
+
+	// 회차 수와 관계없이 SQL 1개로 점유·대기 수를 읽는다
+	private List<SlotResponse> toResponses(List<Slot> slots) {
+		if (slots.isEmpty()) {
+			return List.of();
+		}
+		Map<Long, SlotCounts> counts = slotRepository.findCounts(slots.stream().map(Slot::getId).toList())
+				.stream()
+				.collect(Collectors.toMap(SlotCounts::getId, Function.identity()));
+		return slots.stream().map(slot -> toResponse(slot, counts.get(slot.getId()))).toList();
+	}
+
+	private static SlotResponse toResponse(Slot slot, SlotCounts counts) {
+		int occupied = counts.getOccupied();
 		return new SlotResponse(slot.getId(), slot.getOwner().getId(), slot.getTitle(), slot.getStartAt(),
 				slot.getCapacity(), slot.isBlocked() ? "BLOCKED" : "OPEN", slot.isBlockedManual(),
 				slot.isBlockedOverCapacity(), occupied,
-				Math.max(slot.getCapacity() - occupied, 0), waiting, slot.getAcceptLimitMin(),
+				Math.max(slot.getCapacity() - occupied, 0), counts.getWaiting(), slot.getAcceptLimitMin(),
 				slot.getWaitlistLimit(), slot.getCancelBeforeMin(), slot.getOfferStopBeforeMin());
 	}
 

@@ -21,8 +21,6 @@ public interface WaitlistEntryRepository extends JpaRepository<WaitlistEntry, Lo
 	@EntityGraph(attributePaths = "user")
 	List<WaitlistEntry> findBySlotIdAndOfferedAtIsNotNullOrderByOfferedAtAscIdAsc(Long slotId);
 
-	int countBySlotIdAndStatus(Long slotId, WaitlistStatus status);
-
 	/**
 	 * 사용자가 회차에 확정 예약이나 활성 대기를 갖고 있는지 확인한다. 수락은 대기를 예약으로 바꾸므로, 두 테이블을
 	 * 한 문장으로 읽어야 그 사이에 커밋된 수락을 놓치지 않는다.
@@ -35,6 +33,8 @@ public interface WaitlistEntryRepository extends JpaRepository<WaitlistEntry, Lo
 			""", nativeQuery = true)
 	boolean existsActiveParticipation(@Param("slotId") Long slotId, @Param("userId") Long userId);
 
+	/** 응답에 회차의 제목이 필요해 함께 읽는다. */
+	@EntityGraph(attributePaths = "slot")
 	List<WaitlistEntry> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 
 	/** 만료 전의 기회만 수락한다. 수락, 거절, 만료 처리가 겹쳐도 한 쪽만 상태를 바꾼다. */
@@ -88,13 +88,17 @@ public interface WaitlistEntryRepository extends JpaRepository<WaitlistEntry, Lo
 	List<WaitlistEntry> findBySlotIdAndStatusAndExpiresAtLessThanEqual(Long slotId, WaitlistStatus status,
 			Instant expiresAt);
 
+	/** 대기 중인 항목들의 순번을 한 번에 구한다. 순번은 같은 회차에서 먼저 대기한 항목 수에 1을 더한 값이다. */
 	@Query("""
-			select count(w) from WaitlistEntry w
-			where w.slot.id = :slotId and w.status = :status
-			  and (w.createdAt < :createdAt or (w.createdAt = :createdAt and w.id < :id))
+			select w.id as id, count(a.id) + 1 as position
+			from WaitlistEntry w
+			left join WaitlistEntry a on a.slot = w.slot
+			  and a.status = com.example.waitlist.waitlist.WaitlistStatus.WAITING
+			  and (a.createdAt < w.createdAt or (a.createdAt = w.createdAt and a.id < w.id))
+			where w.id in :ids
+			group by w.id
 			""")
-	long countAhead(@Param("slotId") Long slotId, @Param("status") WaitlistStatus status,
-			@Param("createdAt") Instant createdAt, @Param("id") Long id);
+	List<WaitlistPosition> findPositions(@Param("ids") Collection<Long> ids);
 
 	@Query(value = """
 			select distinct slot_id from waitlist_entry
