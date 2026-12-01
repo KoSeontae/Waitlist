@@ -14,6 +14,9 @@ import com.example.waitlist.global.page.PageParams;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
+
 /**
  * 회차 목록의 페이지를 앱 메모리에 둔다. 점유 수와 대기 수는 담지 않는다.
  *
@@ -30,11 +33,13 @@ public class SlotListCache {
 	// 비우기 전에 읽기 시작한 요청이 이전 내용을 뒤늦게 담아도, 키가 달라 다시 읽히지 않는다
 	private final AtomicLong version = new AtomicLong();
 
-	SlotListCache(@Value("${app.slot-list-cache.ttl-ms}") long ttlMillis) {
+	SlotListCache(@Value("${app.slot-list-cache.ttl-ms}") long ttlMillis, MeterRegistry meterRegistry) {
 		this.pages = Caffeine.newBuilder()
 				.maximumSize(MAX_PAGES)
 				.expireAfterWrite(Duration.ofMillis(ttlMillis))
+				.recordStats()
 				.build();
+		CaffeineCacheMetrics.monitor(meterRegistry, pages, "slotList");
 	}
 
 	/** 담아 둔 페이지가 없으면 {@code loader}로 읽어 담는다. 같은 페이지를 동시에 요청해도 한 번만 읽는다. */

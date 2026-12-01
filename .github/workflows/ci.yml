@@ -54,8 +54,13 @@ jobs:
       # 이미지를 만들고 DB와 함께 띄워, 상태 확인을 통과하는지 본다
       - name: 이미지 빌드와 기동 확인
         run: docker compose --profile app up --detach --build --wait --wait-timeout 180 app
-      - name: 상태 확인 응답
-        run: curl --fail --silent --show-error http://localhost:8080/actuator/health
+      # 지표는 관리 포트에서만 열린다. 서비스 포트에서 읽히면 실패한다
+      - name: 상태와 지표 확인
+        run: |
+          docker compose --profile app exec -T app wget -qO- http://localhost:8081/actuator/health
+          docker compose --profile app exec -T app wget -qO- http://localhost:8081/actuator/prometheus | grep -c '^waitlist_'
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:8080/actuator/prometheus)
+          test "$code" = 401
       - name: 앱 로그
         if: failure()
         run: docker compose --profile app logs app
