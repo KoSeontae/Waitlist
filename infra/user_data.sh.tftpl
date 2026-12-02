@@ -1,0 +1,55 @@
+#!/bin/bash
+# 서버가 처음 켜질 때 한 번 실행한다. 진행 상황은 /var/log/waitlist-bootstrap.log에 남는다.
+set -euo pipefail
+exec > >(tee -a /var/log/waitlist-bootstrap.log) 2>&1
+echo "[waitlist] 부팅 시작 $(date -u +%FT%TZ)"
+
+%{ if max_runtime_hours > 0 ~}
+# 안전장치: 정해진 시간이 지나면 서버가 스스로 멈춘다(지워지지는 않는다)
+systemd-run --unit=waitlist-autostop --on-active=${max_runtime_hours}h /usr/sbin/shutdown -h now
+echo "[waitlist] ${max_runtime_hours}시간 뒤 자동으로 멈춥니다"
+%{ endif ~}
+
+TOKEN=$(curl -sS -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 300')
+REGION=$(curl -sS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)
+
+dnf install -y docker git openssl
+systemctl enable --now docker
+command -v aws >/dev/null || dnf install -y awscli-2
+
+# Docker Compose 플러그인: 해시가 다르면 여기서 멈춘다
+PLUGIN=/usr/libexec/docker/cli-plugins/docker-compose
+install -d /usr/libexec/docker/cli-plugins
+curl -fsSL -o "$PLUGIN" "https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-x86_64"
+echo "${compose_sha256}  $PLUGIN" | sha256sum -c -
+chmod +x "$PLUGIN"
+
+# 소스 받기: 브랜치, 태그, 커밋 모두 같은 방법으로 받는다
+install -d -m 755 /opt/waitlist
+cd /opt/waitlist
+git init -q src
+cd src
+git remote add origin "${git_repository}"
+git fetch --depth 1 origin "${git_ref}"
+git checkout -q FETCH_HEAD
+echo "[waitlist] 배포 커밋: $(git rev-parse HEAD)"
+
+# 비밀 값: JWT 비밀키와 DB 암호는 여기서 만들고, 나머지는 Parameter Store에서 읽는다
+get_param() {
+  aws ssm get-parameter --region "$REGION" --with-decryption --name "$1" --query Parameter.Value --output text
+}
+umask 077
+cat > /opt/waitlist/.env <<ENV
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+JWT_SECRET=$(openssl rand -hex 32)
+BOOTSTRAP_OPERATOR_EMAIL=${operator_email}
+BOOTSTRAP_OPERATOR_PASSWORD=$(get_param /waitlist/operator-password)
+GRAFANA_ADMIN_PASSWORD=$(get_param /waitlist/grafana-admin-password)
+ENV
+umask 022
+
+# 이미지를 빌드하고 모두 띄운다. 앱의 상태 확인이 통과해야 끝난다
+docker compose -f deploy/docker-compose.prod.yml --env-file /opt/waitlist/.env up -d --build --wait --wait-timeout 900
+
+touch /opt/waitlist/ready
+echo "[waitlist] 준비 완료 $(date -u +%FT%TZ)"

@@ -78,6 +78,10 @@ docker compose --profile app --profile monitoring up -d --build
 
 부하 측정을 할 때는 모니터링 컨테이너를 끈다.
 
+## 배포
+
+AWS(서울)에 서버 1대로 배포하는 Terraform 코드가 `infra/`에 있다. 사용 방법과 비용은 [infra/README.md](infra/README.md)를 본다.
+
 ## CI
 
 `dev`, `main`으로의 PR과 푸시마다 GitHub Actions가 실행된다([ci.yml](.github/workflows/ci.yml)).
