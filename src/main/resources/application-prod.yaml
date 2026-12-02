@@ -1,0 +1,10 @@
+# 배포 환경(SPRING_PROFILES_ACTIVE=prod). 값을 환경 변수로 반드시 받으며, 없으면 앱이 시작하지 않는다.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}

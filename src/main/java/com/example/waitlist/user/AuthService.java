@@ -30,7 +30,7 @@ public class AuthService {
 			throw new BusinessException(ErrorCode.EMAIL_DUPLICATED);
 		}
 		User user = User.create(request.email(), passwordEncoder.encode(request.password()), request.name(),
-				request.phone(), request.role(), dbTime.now());
+				request.phone(), Role.USER, dbTime.now());
 		return UserResponse.from(userRepository.save(user));
 	}
 
