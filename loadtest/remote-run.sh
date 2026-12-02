@@ -145,22 +145,26 @@ fi
 
 # --- 측정 ---------------------------------------------------------------------
 
-read -r APP_CPU0 DB_CPU0 ROLLBACK0 DEADLOCK0 ERRORS0 < <(on_app "loadtest/remote/app.sh snap $DB_NAME")
+read -r _ _ ROLLBACK0 DEADLOCK0 ERRORS0 < <(on_app "loadtest/remote/app.sh snap $DB_NAME")
 MEASURED=$(on_k6 "rm -f /tmp/summary.txt; TIMEFORMAT='%R %U %S'
+echo \"START=\$(date +%s%3N)\"
 { time k6 run --quiet $MEASURE_ARGS -e SUMMARY=/tmp/summary.txt loadtest/$SCRIPT >/tmp/k6.log 2>&1; } 2>/tmp/k6.time || { cat /tmp/k6.log; exit 1; }
-echo \"TIME=\$(cat /tmp/k6.time)\"; echo \"SUMMARY=\$(cat /tmp/summary.txt)\"")
+echo \"END=\$(date +%s%3N)\"; echo \"TIME=\$(cat /tmp/k6.time)\"; echo \"SUMMARY=\$(cat /tmp/summary.txt)\"")
 read -r WALL K6_USER K6_SYS < <(sed -n 's/^TIME=//p' <<<"$MEASURED")
 SUMMARY=$(sed -n 's/^SUMMARY=//p' <<<"$MEASURED")
-sleep 3
+START_MS=$(sed -n 's/^START=//p' <<<"$MEASURED"); END_MS=$(sed -n 's/^END=//p' <<<"$MEASURED")
+sleep 1
+read -r APP_CORES DB_CORES < <(on_app "loadtest/remote/app.sh cpu-between $START_MS $END_MS")
+sleep 2
 if [ "$SCENARIO" != read ]; then
   CHECK=$(on_app "loadtest/remote/app.sh check $DB_NAME $SLOTS")
 fi
-read -r APP_CPU1 DB_CPU1 ROLLBACK1 DEADLOCK1 ERRORS1 < <(on_app "loadtest/remote/app.sh snap-end $DB_NAME")
+read -r _ _ ROLLBACK1 DEADLOCK1 ERRORS1 < <(on_app "loadtest/remote/app.sh snap-end $DB_NAME")
 
-# 앱이 쓴 CPU(코어 수)는 측정 구간 전후의 컨테이너 CPU 시간 차이를 k6가 걸린 시간으로 나눈 값이다.
-# 두 서버에 내리는 명령 사이의 몇 초는 유휴 구간이라 값에 거의 영향이 없다.
-CPU=$(awk -v w="$WALL" -v a0="$APP_CPU0" -v a1="$APP_CPU1" -v d0="$DB_CPU0" -v d1="$DB_CPU1" -v ku="$K6_USER" -v ks="$K6_SYS" \
-  'BEGIN { printf "%.2f / %.2f / %.2f", (a1 - a0) / 1000000 / w, (d1 - d0) / 1000000 / w, (ku + ks) / w }')
+# CPU 열은 앱 / DB / k6 서버의 코어 수다. 앱과 DB는 측정 구간(k6의 시작과 끝 시각)의 컨테이너 CPU 시간 차이를
+# 구간 길이로 나눈 값이고, k6는 k6가 쓴 사용자·시스템 CPU 시간을 걸린 시간으로 나눈 값이다.
+CPU=$(awk -v w="$WALL" -v a="$APP_CORES" -v d="$DB_CORES" -v ku="$K6_USER" -v ks="$K6_SYS" \
+  'BEGIN { printf "%.2f / %.2f / %.2f", a, d, (ku + ks) / w }')
 POOL_TIMEOUTS=$((ERRORS1 - ERRORS0))
 
 if [ "$SCENARIO" = read ]; then
