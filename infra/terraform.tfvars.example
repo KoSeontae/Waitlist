@@ -1,0 +1,12 @@
+# 복사해서 terraform.tfvars로 쓰거나(git에 올라가지 않음), 환경 변수로 넘긴다:
+#   export TF_VAR_operator_password=...  TF_VAR_grafana_admin_password=...
+operator_email = "operator@example.com"
+
+# 결과를 재현하려면 커밋 해시를 쓴다
+git_ref = "dev"
+
+# 부하 측정은 m5.large, 평소 시연은 t3.medium
+instance_type = "m5.large"
+
+# 측정 중에 내 주소만 허용하려면
+# http_cidrs = ["203.0.113.10/32"]
