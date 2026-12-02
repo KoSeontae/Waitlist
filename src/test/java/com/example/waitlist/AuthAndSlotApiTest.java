@@ -28,9 +28,22 @@ class AuthAndSlotApiTest extends ApiTestSupport {
 		signup("user@test.com", "USER");
 
 		mockMvc.perform(post("/auth/signup").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"user@test.com\",\"password\":\"password1234\",\"name\":\"n\",\"role\":\"USER\"}"))
+				.content("{\"email\":\"user@test.com\",\"password\":\"password1234\",\"name\":\"n\"}"))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("EMAIL_DUPLICATED"));
+	}
+
+	@Test
+	void 가입_요청에_운영자_역할을_보내도_일반_사용자로_가입된다() throws Exception {
+		mockMvc.perform(post("/auth/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"email\":\"sneaky@test.com\",\"password\":\"password1234\",\"name\":\"n\","
+						+ "\"role\":\"OPERATOR\"}"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.role").value("USER"));
+
+		String token = login("sneaky@test.com");
+		mockMvc.perform(get("/operator/slots").header("Authorization", bearer(token)))
+				.andExpect(status().isForbidden());
 	}
 
 	@Test
@@ -81,7 +94,7 @@ class AuthAndSlotApiTest extends ApiTestSupport {
 				.andExpect(jsonPath("$.waitingCount").value(0));
 		mockMvc.perform(get("/slots").header("Authorization", bearer(userToken)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(1));
+				.andExpect(jsonPath("$.items.length()").value(1));
 	}
 
 	@Test

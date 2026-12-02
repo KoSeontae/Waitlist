@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: waitlist
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # 앱의 관리 포트. 컨테이너 네트워크 안에서만 접근한다
+      - targets: ["app:8081"]

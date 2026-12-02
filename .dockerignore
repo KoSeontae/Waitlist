@@ -1,0 +1,7 @@
+# 이미지를 만드는 데 필요한 것만 보낸다
+*
+!gradlew
+!settings.gradle
+!build.gradle
+!gradle/
+!src/

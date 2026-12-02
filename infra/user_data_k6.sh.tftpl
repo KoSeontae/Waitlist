@@ -1,0 +1,32 @@
+#!/bin/bash
+# k6 서버 부팅 스크립트. k6와 측정 스크립트(저장소의 loadtest/)를 준비한다.
+set -euo pipefail
+exec > >(tee /var/log/waitlist-k6-bootstrap.log) 2>&1
+
+%{ if max_runtime_hours > 0 ~}
+# 지우는 것을 잊어도 비용이 계속 나가지 않도록 스스로 멈춘다
+systemd-run --unit=waitlist-autostop --on-active=${max_runtime_hours}h /usr/sbin/shutdown -h now
+%{ endif ~}
+
+dnf install -y git
+command -v aws >/dev/null || dnf install -y awscli-2
+
+# k6: 해시가 다르면 여기서 멈춘다
+cd /tmp
+curl -fsSL -o k6.tar.gz "https://github.com/grafana/k6/releases/download/${k6_version}/k6-${k6_version}-linux-amd64.tar.gz"
+echo "${k6_sha256}  k6.tar.gz" | sha256sum -c -
+tar -xzf k6.tar.gz
+install -m 755 "k6-${k6_version}-linux-amd64/k6" /usr/local/bin/k6
+
+# 측정 스크립트: 브랜치, 태그, 커밋 모두 같은 방법으로 받는다
+install -d -m 755 /opt/waitlist
+cd /opt/waitlist
+git init -q src
+cd src
+git remote add origin "${git_repository}"
+git fetch --depth 1 origin "${git_ref}"
+git checkout -q FETCH_HEAD
+echo "[waitlist-k6] 측정 스크립트 커밋: $(git rev-parse HEAD)"
+
+touch /opt/waitlist/ready
+echo "[waitlist-k6] 준비 완료 $(date -u +%FT%TZ) $(k6 version)"

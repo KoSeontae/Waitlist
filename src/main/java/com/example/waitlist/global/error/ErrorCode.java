@@ -14,6 +14,7 @@ public enum ErrorCode {
 	SLOT_NOT_FOUND(HttpStatus.NOT_FOUND, "회차를 찾을 수 없습니다"),
 	RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다"),
 	WAITLIST_NOT_FOUND(HttpStatus.NOT_FOUND, "대기를 찾을 수 없습니다"),
+	NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다"),
 	EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다"),
 	SLOT_BLOCKED(HttpStatus.CONFLICT, "일시 중단된 회차입니다"),
 	APPLICATION_CLOSED(HttpStatus.CONFLICT, "신청이 마감된 회차입니다"),
@@ -23,7 +24,9 @@ public enum ErrorCode {
 	WAITLIST_FULL(HttpStatus.CONFLICT, "대기 인원이 가득 찼습니다"),
 	CANCEL_DEADLINE_PASSED(HttpStatus.CONFLICT, "취소 가능 시점이 지났습니다"),
 	INVALID_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없습니다"),
-	CONFLICT(HttpStatus.CONFLICT, "요청이 현재 상태와 충돌합니다");
+	OFFER_EXPIRED(HttpStatus.CONFLICT, "예약 기회가 만료되었습니다"),
+	CONFLICT(HttpStatus.CONFLICT, "요청이 현재 상태와 충돌합니다"),
+	SLOT_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "요청이 몰려 처리하지 못했습니다. 잠시 후 다시 시도해 주세요");
 
 	private final HttpStatus status;
 	private final String message;

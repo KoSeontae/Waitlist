@@ -123,7 +123,11 @@ class ReservationApiTest extends ApiTestSupport {
 	@Test
 	void 대기자가_있으면_빈자리가_있어도_신규_예약을_받지_않는다() throws Exception {
 		long slotId = createSlot(operator, 2);
-		jdbc.update("INSERT INTO waitlist_entry (slot_id, user_id, status) VALUES (?, 3, 'WAITING')", slotId);
+		jdbc.update("""
+				INSERT INTO waitlist_entry (slot_id, user_id, status, offer_stop_at)
+				SELECT id, 3, 'WAITING', start_at - offer_stop_before_min * interval '1 minute' FROM slot WHERE id = ?
+				""", slotId);
+		jdbc.update("UPDATE slot SET waiting_count = 1 WHERE id = ?", slotId);
 
 		mockMvc.perform(post("/slots/" + slotId + "/reservations").header("Authorization", bearer(alice)))
 				.andExpect(status().isConflict())
@@ -137,10 +141,10 @@ class ReservationApiTest extends ApiTestSupport {
 
 		mockMvc.perform(get("/me/reservations").header("Authorization", bearer(alice)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(1))
-				.andExpect(jsonPath("$[0].slotTitle").value("필라테스"));
+				.andExpect(jsonPath("$.items.length()").value(1))
+				.andExpect(jsonPath("$.items[0].slotTitle").value("필라테스"));
 		mockMvc.perform(get("/me/reservations").header("Authorization", bearer(bob)))
-				.andExpect(jsonPath("$.length()").value(0));
+				.andExpect(jsonPath("$.items.length()").value(0));
 	}
 
 	private long reserve(long slotId, String token) throws Exception {

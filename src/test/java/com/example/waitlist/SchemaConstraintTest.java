@@ -89,7 +89,10 @@ class SchemaConstraintTest {
 	}
 
 	private void insertWaitlist(String status) {
-		jdbc.update("INSERT INTO waitlist_entry (slot_id, user_id, status) VALUES (?, ?, ?)", slotId, userId, status);
+		jdbc.update("""
+				INSERT INTO waitlist_entry (slot_id, user_id, status, offer_stop_at)
+				SELECT id, ?, ?, start_at - offer_stop_before_min * interval '1 minute' FROM slot WHERE id = ?
+				""", userId, status, slotId);
 	}
 
 }

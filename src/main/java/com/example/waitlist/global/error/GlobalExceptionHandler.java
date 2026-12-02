@@ -1,5 +1,6 @@
 package com.example.waitlist.global.error;
 
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -23,6 +24,12 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException e) {
 		return respond(ErrorCode.CONFLICT);
+	}
+
+	/** DB 교착이나 잠금 실패처럼 다른 요청과 충돌해 처리하지 못한 경우다. */
+	@ExceptionHandler(ConcurrencyFailureException.class)
+	ResponseEntity<ErrorResponse> handleConcurrencyFailure(ConcurrencyFailureException e) {
+		return respond(ErrorCode.SLOT_BUSY);
 	}
 
 	private ResponseEntity<ErrorResponse> respond(ErrorCode code) {

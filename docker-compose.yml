@@ -1,13 +1,15 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    # 16.15 이하는 동시 갱신에서 내부 오류(new multixact has more than one updating member)가 날 수 있어 패치 버전을 고정한다
+    image: postgres:16.16-alpine
     container_name: waitlist-postgres
     environment:
       POSTGRES_DB: waitlist
       POSTGRES_USER: slot
       POSTGRES_PASSWORD: slot
     ports:
-      - "5432:5432"
+      # 로컬에 설치된 PostgreSQL(5432)과 겹치지 않도록 5433을 쓴다
+      - "5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -16,5 +18,79 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    # 지금 앱은 쓰지 않는다. 부하 테스트에서 Redis 분산락 빌드를 다시 비교할 때 쓴다. 디스크에 저장하지 않는다
+    image: redis:7.2-alpine
+    container_name: waitlist-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      # 다른 프로젝트의 Redis(6379)와 겹치지 않도록 6380을 쓴다
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # 앱까지 컨테이너로 실행할 때만 쓴다: docker compose --profile app up -d --build
+  app:
+    profiles: ["app"]
+    build: .
+    image: waitlist:local
+    container_name: waitlist-app
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/waitlist
+      DB_USERNAME: slot
+      DB_PASSWORD: slot
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-secret-change-me-0123456789abcdef}
+      # 운영자 계정이 필요하면 둘 다 정한다. 회원가입으로는 운영자가 될 수 없다
+      BOOTSTRAP_OPERATOR_EMAIL: ${BOOTSTRAP_OPERATOR_EMAIL:-}
+      BOOTSTRAP_OPERATOR_PASSWORD: ${BOOTSTRAP_OPERATOR_PASSWORD:-}
+      # 지표는 관리 포트에서만 연다. 관리 포트는 밖에 공개하지 않고 컨테이너 네트워크 안에서만 쓴다
+      MANAGEMENT_SERVER_PORT: "8081"
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
+    ports:
+      # 개발용 기본 비밀키를 쓰므로 이 컴퓨터에서만 접속하게 한다
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # 모니터링까지 실행할 때만 쓴다: docker compose --profile app --profile monitoring up -d --build
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.16.0
+    container_name: waitlist-prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:13.3.2
+    container_name: waitlist-grafana
+    environment:
+      # 이 컴퓨터에서만 접속하므로 로그인 없이 보기를 허용한다
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/waitlist.json
+      # 시작할 때 외부에서 플러그인이나 소식을 받지 않는다
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+
 volumes:
+  prometheus-data:
   postgres-data:

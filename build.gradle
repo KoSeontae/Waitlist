@@ -27,10 +27,12 @@ dependencies {
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.0'
+	implementation 'com.github.ben-manes.caffeine:caffeine'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:postgresql'
+	runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
 	annotationProcessor 'org.projectlombok:lombok'
 	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
@@ -47,5 +49,26 @@ dependencies {
 }
 
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform {
+		excludeTags 'concurrency'
+	}
+}
+
+tasks.register('concurrencyTest', Test) {
+	description = '동시성 시나리오를 재현하고 불변식 위반 건수를 build/concurrency-report.md에 기록한다'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'concurrency'
+	}
+	testLogging {
+		showStandardStreams = true
+		events 'passed', 'failed'
+		exceptionFormat 'short'
+	}
+	doFirst {
+		layout.buildDirectory.file('concurrency-report.md').get().asFile.delete()
+	}
+	shouldRunAfter tasks.named('test')
 }
