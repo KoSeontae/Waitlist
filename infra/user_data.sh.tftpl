@@ -24,6 +24,12 @@ curl -fsSL -o "$PLUGIN" "https://github.com/docker/compose/releases/download/${c
 echo "${compose_sha256}  $PLUGIN" | sha256sum -c -
 chmod +x "$PLUGIN"
 
+# Docker Buildx 플러그인: 이미지 빌드에 필요하다. 해시가 다르면 여기서 멈춘다
+BUILDX=/usr/libexec/docker/cli-plugins/docker-buildx
+curl -fsSL -o "$BUILDX" "https://github.com/docker/buildx/releases/download/${buildx_version}/buildx-${buildx_version}.linux-amd64"
+echo "${buildx_sha256}  $BUILDX" | sha256sum -c -
+chmod +x "$BUILDX"
+
 # 소스 받기: 브랜치, 태그, 커밋 모두 같은 방법으로 받는다
 install -d -m 755 /opt/waitlist
 cd /opt/waitlist

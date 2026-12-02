@@ -16,6 +16,10 @@ locals {
   # Docker Compose 플러그인. 받은 파일이 아래 해시와 다르면 설치를 멈춘다
   compose_version = "v5.8.1"
   compose_sha256  = "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359"
+
+  # Docker Buildx 플러그인. Compose가 이미지를 빌드할 때 필요하다(Amazon Linux 기본 설치에는 없다)
+  buildx_version = "v0.39.1"
+  buildx_sha256  = "903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4"
 }
 
 # --- 네트워크 ---------------------------------------------------------------
@@ -188,6 +192,8 @@ resource "aws_instance" "app" {
     max_runtime_hours = var.max_runtime_hours
     compose_version   = local.compose_version
     compose_sha256    = local.compose_sha256
+    buildx_version    = local.buildx_version
+    buildx_sha256     = local.buildx_sha256
   })
   user_data_replace_on_change = true
 
