@@ -45,8 +45,14 @@ docker compose --profile app up -d --build
 | `DB_URL` | `jdbc:postgresql://localhost:5433/waitlist` | DB 주소 |
 | `DB_USERNAME` / `DB_PASSWORD` | `slot` / `slot` | DB 계정 |
 | `JWT_SECRET` | 로컬 개발용 값 | 배포 시 반드시 변경 |
+| `BOOTSTRAP_OPERATOR_EMAIL` / `BOOTSTRAP_OPERATOR_PASSWORD` | 없음 | 앱이 시작할 때 만들 운영자 1명. 둘 다 정해야 한다. 회원가입으로는 운영자가 될 수 없다 |
 | `SLOT_GATE_PERMITS` | `2` | 회차 하나에서 동시에 DB로 들어가는 처리 수. 커넥션 풀 크기(10)보다 작아야 한다 |
 | `SLOT_LIST_CACHE_TTL_MS` | `5000` | 회차 목록의 회차 정보를 앱 메모리에 두는 시간(ms). 점유 수와 대기 수는 담지 않는다. `0`이면 매번 DB에서 읽는다 |
+
+## 계정과 배포 설정
+
+- 회원가입(`POST /auth/signup`)은 항상 일반 사용자를 만든다. 운영자는 `BOOTSTRAP_OPERATOR_*` 환경 변수로 정한 1명이 앱 시작 때 만들어진다. 이미 있는 계정은 바꾸지 않는다.
+- 배포에서는 `SPRING_PROFILES_ACTIVE=prod`로 실행한다. 이 설정에서는 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`이 없으면 앱이 시작하지 않고, 개발용 `JWT_SECRET`도 거부한다.
 
 ## 모니터링
 

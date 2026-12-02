@@ -31,6 +31,8 @@ public class SecurityConfig {
 						.requestMatchers("/auth/**", "/actuator/health", "/v3/api-docs/**", "/swagger-ui/**",
 								"/swagger-ui.html")
 						.permitAll()
+						// 권한이 없으면 서버가 오류 화면으로 넘어가며 응답하는데, 여기서 막히면 403이 401로 바뀐다
+						.requestMatchers("/error").permitAll()
 						.requestMatchers(metricsOnManagementPort).permitAll()
 						.requestMatchers("/actuator/**").denyAll()
 						.requestMatchers("/operator/**").hasRole("OPERATOR")

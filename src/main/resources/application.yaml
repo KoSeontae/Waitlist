@@ -36,6 +36,10 @@ app:
     enabled: true
     expiry-interval-ms: 10000
     sms-interval-ms: 5000
+  bootstrap-operator: # 비워 두면 만들지 않는다. 회원가입으로는 운영자가 될 수 없다
+    email: ${BOOTSTRAP_OPERATOR_EMAIL:}
+    password: ${BOOTSTRAP_OPERATOR_PASSWORD:}
+    name: ${BOOTSTRAP_OPERATOR_NAME:운영자}
   slot-list-cache:
     ttl-ms: ${SLOT_LIST_CACHE_TTL_MS:5000} # 회차 목록의 회차 정보를 메모리에 두는 시간. 0이면 매번 DB에서 읽는다
   slot-gate:

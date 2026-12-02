@@ -79,11 +79,14 @@ abstract class ApiTestSupport {
 				""", slotId);
 	}
 
+	/** 가입은 항상 일반 사용자라, 운영자는 가입한 뒤 DB에서 역할을 바꿔 만든다. */
 	protected void signup(String email, String role) throws Exception {
 		mockMvc.perform(post("/auth/signup").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"" + email + "\",\"password\":\"password1234\",\"name\":\"n\",\"role\":\""
-						+ role + "\"}"))
+				.content("{\"email\":\"" + email + "\",\"password\":\"password1234\",\"name\":\"n\"}"))
 				.andExpect(status().isCreated());
+		if (!"USER".equals(role)) {
+			jdbc.update("UPDATE users SET role = ? WHERE email = ?", role, email);
+		}
 	}
 
 	protected String login(String email) throws Exception {
