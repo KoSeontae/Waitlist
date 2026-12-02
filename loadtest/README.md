@@ -35,6 +35,28 @@ loadtest/compare.sh <전 커밋> <후 커밋>
 SUITE=mixed loadtest/compare.sh <커밋> <커밋> [<커밋>...]
 ```
 
+## 배포한 서버에서 측정
+
+같은 VPC의 k6 서버가 앱 서버에 부하를 보낸다. 로컬 측정과 같은 시나리오와 조건(`run.sh`, `read-run.sh`와 같은 매개변수)을 쓰고, 결과는 `build/loadtest/remote-results*.md`에 쌓인다. 서버를 만드는 방법은 [infra/README.md](../infra/README.md)의 "부하 측정용 k6 서버"를 본다.
+
+```bash
+terraform -chdir=infra apply -var git_ref=<커밋> -var loadtest_enabled=true
+```
+
+```bash
+loadtest/remote-run.sh reserve hot perf 100
+```
+
+```bash
+loadtest/remote-run.sh seed-scale
+loadtest/remote-run.sh read slots 10
+```
+
+- 측정 스크립트는 서버가 받은 커밋의 `loadtest/`를 쓴다. 고친 뒤에는 `loadtest/remote-run.sh sync <브랜치>`로 두 서버에 반영한다(앱 이미지는 바뀌지 않는다).
+- 측정 중에는 Prometheus와 Grafana를 끈다(`monitoring off`는 `use-db`가 자동으로 한다). 켜려면 `loadtest/remote-run.sh monitoring on`.
+- 앱은 컨테이너에서 실행되고(힙 1GB, 풀 10) DB도 같은 서버의 컨테이너다. 로컬 측정과 같은 설정이다.
+- CPU 열은 앱 / DB / k6 서버의 코어 수다. 앱과 DB는 컨테이너의 CPU 시간 차이를 k6가 걸린 시간으로 나눈 값이다.
+
 측정 결과:
 
 - [기준선 (2026-11-27)](results/2026-11-27-baseline.md)
@@ -49,6 +71,7 @@ SUITE=mixed loadtest/compare.sh <커밋> <커밋> [<커밋>...]
 - [커서 페이지네이션 전후 비교 (2026-12-01)](results/2026-12-01-cursor-pagination.md)
 - [주기 작업 쿼리 개선 (2026-12-01)](results/2026-12-01-sweep-query.md)
 - [회차 목록 캐시 (2026-12-01)](results/2026-12-01-slot-list-cache.md)
+- [배포 환경 재측정 (2026-12-02)](results/2026-12-02-deployed.md)
 - [예약 신청 탐색 (2026-11-27)](results/2026-11-27-reserve-exploration.md)
 
 `run.sh`는 1회 실행마다 jar 빌드, 앱 기동(18080 포트, 힙 1GB), 시드, 워밍업, 측정, 불변식 확인, 앱 종료를 수행한다. 결과는 `build/loadtest/results.md`에 한 줄씩 쌓이고, 앱 로그는 `build/loadtest/app.log`에 남는다(실행마다 덮어씀).

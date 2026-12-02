@@ -53,6 +53,12 @@ BOOTSTRAP_OPERATOR_PASSWORD=$(get_param /waitlist/operator-password)
 GRAFANA_ADMIN_PASSWORD=$(get_param /waitlist/grafana-admin-password)
 ENV
 umask 022
+%{ if loadtest_enabled ~}
+
+# 부하 측정: k6 서버가 토큰을 서명할 수 있도록 JWT 비밀키를 Parameter Store에 올린다
+aws ssm put-parameter --region "$REGION" --type SecureString --overwrite --name /waitlist/jwt-secret \
+  --value "$(grep '^JWT_SECRET=' /opt/waitlist/.env | cut -d= -f2-)" >/dev/null
+%{ endif ~}
 
 # 이미지를 빌드하고 모두 띄운다. 앱의 상태 확인이 통과해야 끝난다
 docker compose -f deploy/docker-compose.prod.yml --env-file /opt/waitlist/.env up -d --build --wait --wait-timeout 900

@@ -66,3 +66,15 @@ variable "max_runtime_hours" {
   type        = number
   default     = 6
 }
+
+variable "loadtest_enabled" {
+  description = "true이면 부하를 보내는 k6 전용 서버를 함께 만든다. 앱 서버와 CPU를 나누지 않고 같은 VPC에서 측정하기 위함이다"
+  type        = bool
+  default     = false
+}
+
+variable "loadtest_instance_type" {
+  description = "k6 서버 종류. 앱 서버보다 먼저 한계에 닿지 않도록 같은 계열의 고정 성능 서버를 쓴다"
+  type        = string
+  default     = "c5.large"
+}
