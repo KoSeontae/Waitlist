@@ -60,6 +60,14 @@ sudo tail -f /var/log/waitlist-bootstrap.log
 terraform -chdir=infra destroy
 ```
 
+## 부하 측정용 k6 서버
+`-var loadtest_enabled=true`를 주면 k6 전용 서버(`c5.large`, 시간당 약 $0.096)가 같은 서브넷에 함께 만들어진다. 앱 서버와 CPU를 나누지 않고, 인터넷 구간 없이 사설 주소로 부하를 보내기 위함이다.
+
+- 앱 서버가 부팅하면서 만든 JWT 비밀키를 Parameter Store(`/waitlist/jwt-secret`, SecureString)에 올리고, k6 서버가 읽어 토큰을 서명한다.
+- k6 서버는 들어오는 포트가 없고, 앱 서버의 80번 포트로만 부하를 보낸다. 접속은 Session Manager다.
+- 측정은 [loadtest/README.md](../loadtest/README.md)의 `loadtest/remote-run.sh`로 한다. 끝나면 `destroy`가 두 서버와 비밀키를 함께 지운다.
+- 두 서버를 합친 비용은 시간당 약 $0.24다.
+
 ## 비용 안전장치
 - 서버는 `max_runtime_hours`(기본 6시간) 뒤에 스스로 멈춘다. 멈추면 서버 요금은 끝나지만 디스크 요금(40GB 약 월 $3.7)이 남으므로 `destroy`는 따로 해야 한다.
 - 월 예산 알림(AWS Budgets)을 함께 설정해 둔다. 알림은 통지일 뿐 사용을 막지 않는다.

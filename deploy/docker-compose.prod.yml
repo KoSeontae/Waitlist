@@ -25,7 +25,8 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      DB_URL: jdbc:postgresql://postgres:5432/waitlist
+      # 부하 측정(loadtest/remote-run.sh)이 측정용 DB로 바꿔 띄울 때만 APP_DB_NAME을 준다
+      DB_URL: jdbc:postgresql://postgres:5432/${APP_DB_NAME:-waitlist}
       DB_USERNAME: waitlist
       DB_PASSWORD: ${POSTGRES_PASSWORD:?}
       JWT_SECRET: ${JWT_SECRET:?}

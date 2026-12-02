@@ -194,6 +194,7 @@ resource "aws_instance" "app" {
     compose_sha256    = local.compose_sha256
     buildx_version    = local.buildx_version
     buildx_sha256     = local.buildx_sha256
+    loadtest_enabled  = var.loadtest_enabled
   })
   user_data_replace_on_change = true
 
@@ -203,6 +204,7 @@ resource "aws_instance" "app" {
     aws_ssm_parameter.operator_password,
     aws_ssm_parameter.grafana_admin_password,
     aws_iam_role_policy.read_secrets,
+    aws_iam_role_policy.publish_jwt_secret,
     aws_iam_role_policy_attachment.ssm,
     aws_route_table_association.public,
   ]

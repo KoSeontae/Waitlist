@@ -27,3 +27,13 @@ output "boot_log_command" {
   description = "부팅 진행 상황을 보는 명령(접속한 뒤 실행)"
   value       = "sudo tail -f /var/log/waitlist-bootstrap.log"
 }
+
+output "app_private_ip" {
+  description = "앱 서버의 사설 주소. k6 서버가 이 주소로 부하를 보낸다"
+  value       = aws_instance.app.private_ip
+}
+
+output "loadtest_instance_id" {
+  description = "k6 서버 ID. loadtest_enabled가 false이면 비어 있다"
+  value       = one(aws_instance.k6[*].id)
+}
